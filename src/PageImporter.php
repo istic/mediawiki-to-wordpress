@@ -33,6 +33,24 @@ class PageImporter
         return $ids[0] ?? null;
     }
 
+    /** @return array<int, int> Wiki page ID => page ID, for every imported page. */
+    public function all(): array
+    {
+        $ids = get_posts([
+            'post_type' => 'page',
+            'post_status' => ['publish', 'draft', 'pending', 'private', 'future'],
+            'meta_key' => self::WIKI_ID,
+            'fields' => 'ids',
+            'numberposts' => -1,
+        ]);
+        $pages = [];
+        foreach ($ids as $id) {
+            $pages[(int) get_post_meta($id, self::WIKI_ID, true)] = $id;
+        }
+
+        return $pages;
+    }
+
     /** Finds the page, or creates an empty draft holding its address. */
     public function ensureShell(int $wikiId, string $title): int
     {

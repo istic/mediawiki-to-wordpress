@@ -9,6 +9,10 @@
  * Network: true
  * License: GPL-2.0-or-later
  */
+use Ludoistic\WikiImport\AddressMap;
+use Ludoistic\WikiImport\ImportCommand;
+use Ludoistic\WikiImport\OldAddressRedirector;
+
 defined('ABSPATH') || exit;
 
 spl_autoload_register(static function (string $class): void {
@@ -21,3 +25,9 @@ spl_autoload_register(static function (string $class): void {
         require $file;
     }
 });
+
+add_action('template_redirect', [new OldAddressRedirector(new AddressMap), 'redirect'], 0);
+
+if (defined('WP_CLI') && WP_CLI) {
+    WP_CLI::add_command('ludoistic import-wiki', ImportCommand::class);
+}

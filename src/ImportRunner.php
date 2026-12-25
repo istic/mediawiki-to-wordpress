@@ -1,0 +1,270 @@
+<?php
+
+namespace Ludoistic\WikiImport;
+
+/**
+ * Imports a wiki into the current subsite.
+ *
+ * Everything is read from the wiki's listings before anything is written, and
+ * empty pages are created before files, so that a page keeps its address when
+ * a file has the same name.
+ */
+class ImportRunner
+{
+    private const SIDEBAR = 'MediaWiki:Tweeki-navbar-left';
+
+    private PageImporter $pageImporter;
+
+    private MediaImporter $mediaImporter;
+
+    private AddressMap $addressMap;
+
+    private Report $report;
+
+    private bool $dryRun = false;
+
+    private string $mainPage = '';
+
+    private int $frontPageId = 0;
+
+    /** @var array<string, int> Wiki title => page ID. */
+    private array $pageIds = [];
+
+    /** @var array<string, array{name: string, url: string, mime: string}> */
+    private array $files = [];
+
+    /** @var array<string, true> */
+    private array $usedFiles = [];
+
+    public function __construct(private WikiClient $wiki, int $authorId)
+    {
+        $this->pageImporter = new PageImporter($authorId);
+        $this->mediaImporter = new MediaImporter($authorId);
+        $this->addressMap = new AddressMap;
+    }
+
+    /** @param  array{dry_run?: bool, page?: string|null, overwrite?: bool}  $options */
+    public function run(array $options = []): Report
+    {
+        $this->report = new Report;
+        $this->dryRun = $options['dry_run'] ?? false;
+        $this->usedFiles = [];
+
+        $site = $this->wiki->siteInfo()['general'];
+        if ($site['articlepath'] !== '/$1') {
+            throw new WikiException("This wiki's pages live at {$site['articlepath']}; only /\$1 is supported.");
+        }
+        $this->mainPage = $site['mainpage'] ?? 'Main Page';
+        $pages = array_column($this->wiki->pages(), 'title', 'id');
+        $redirects = $this->wiki->redirects();
+        $this->files = array_column($this->wiki->files(), null, 'name');
+        $sidebar = $this->wiki->source(self::SIDEBAR);
+        $resolver = new RedirectResolver($redirects, $pages);
+
+        $selected = $pages;
+        $single = isset($options['page']);
+        if ($single) {
+            $title = $resolver->resolve($options['page'])['title'] ?? null;
+            if ($title === null) {
+                throw new WikiException("The wiki has no page called \"{$options['page']}\".");
+            }
+            $selected = array_filter($pages, static fn (string $page): bool => $page === $title);
+        }
+
+        $this->prepare($pages, $selected);
+        if (! $single) {
+            foreach ($this->files as $file) {
+                $this->importFile($file);
+            }
+        }
+
+        $converter = new PageConverter(
+            fn (string $title, string $fragment): ?string => $this->pageUrl($resolver->resolve($title), $fragment),
+            fn (string $name): ?array => $this->media($name),
+            (string) wp_parse_url($site['server'], PHP_URL_HOST)
+        );
+        foreach ($selected as $title) {
+            $this->importPage($title, $converter, $options['overwrite'] ?? false);
+        }
+
+        $entries = $this->addresses($selected, $single ? [] : $redirects, $resolver);
+        if (! $this->dryRun) {
+            $this->setFrontPage();
+            $this->addressMap->save($single ? $entries + $this->addressMap->all() : $entries);
+        }
+        if (! $single) {
+            $this->finish($pages, $sidebar);
+        }
+
+        return $this->report;
+    }
+
+    /**
+     * @param  array<int, string>  $pages
+     * @param  array<int, string>  $selected
+     */
+    private function prepare(array $pages, array $selected): void
+    {
+        $this->pageIds = [];
+        foreach ($pages as $wikiId => $title) {
+            $id = ! $this->dryRun && isset($selected[$wikiId])
+                ? $this->pageImporter->ensureShell($wikiId, $title)
+                : $this->pageImporter->find($wikiId);
+            if ($id !== null) {
+                $this->pageIds[$title] = $id;
+            }
+        }
+
+        $chosen = get_option('show_on_front') === 'page' ? (int) get_option('page_on_front') : 0;
+        $this->frontPageId = $chosen ?: ($this->pageIds[$this->mainPage] ?? 0);
+    }
+
+    /** @param  array{name: string, url: string, mime: string}  $file */
+    private function importFile(array $file): void
+    {
+        if ($this->dryRun) {
+            return;
+        }
+        $result = $this->mediaImporter->import($file);
+        if (is_wp_error($result)) {
+            $this->report->add('failed file', $file['name'], $result->get_error_message());
+        }
+    }
+
+    /** @return array{id: int, url: string}|null */
+    private function media(string $name): ?array
+    {
+        $name = str_replace(' ', '_', $name);
+        if (! isset($this->files[$name])) {
+            return null;
+        }
+
+        $isFirstUse = ! isset($this->usedFiles[$name]);
+        $this->usedFiles[$name] = true;
+        if ($this->dryRun) {
+            return ['id' => 0, 'url' => $this->files[$name]['url']];
+        }
+
+        $media = $this->mediaImporter->find($name);
+        if ($media === null && $isFirstUse) {
+            $id = $this->mediaImporter->import($this->files[$name]);
+            $media = is_wp_error($id) ? null : $this->mediaImporter->find($name);
+        }
+
+        return $media;
+    }
+
+    /** @param  array{title: string, fragment: string}|null  $target */
+    private function pageUrl(?array $target, string $fragment): ?string
+    {
+        if ($target === null) {
+            return null;
+        }
+        $fragment = $fragment !== '' ? $fragment : $target['fragment'];
+        $id = $this->pageIds[$target['title']] ?? null;
+
+        if ($id !== null && $id === $this->frontPageId) {
+            $url = home_url('/');
+        } elseif ($id !== null) {
+            $page = clone get_post($id);
+            $page->post_status = 'publish';
+            $url = (string) get_permalink($page);
+        } else {
+            $url = home_url('/'.sanitize_title($target['title']).'/');
+        }
+
+        return $url.($fragment === '' ? '' : "#$fragment");
+    }
+
+    private function importPage(string $title, PageConverter $converter, bool $overwrite): void
+    {
+        try {
+            $page = $converter->convert($this->wiki->render($title));
+            $result = $this->dryRun ? 'would import' : $this->pageImporter->save($this->pageIds[$title], $title, $page->content, $overwrite);
+        } catch (WikiException $exception) {
+            $this->report->add('failed page', $title, $exception->getMessage());
+
+            return;
+        }
+
+        $this->report->add($result, $title);
+        if ($page->deadLinks !== []) {
+            $this->report->add('dead link', $title, implode('; ', $page->deadLinks));
+        }
+        if ($page->missingFiles !== []) {
+            $this->report->add('missing file', $title, implode('; ', $page->missingFiles));
+        }
+        if ($page->customHtmlBlocks > 0) {
+            $this->report->add('custom HTML', $title, (string) $page->customHtmlBlocks);
+        }
+        if (preg_match('/\bdraft\b/i', $title) || preg_match('/\bWIP\b|work in progress/i', wp_strip_all_tags($page->content))) {
+            $this->report->add('draft or WIP', $title);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $pages
+     * @param  array<string, array{to: string, fragment: string}>  $redirects
+     * @return array<string, array{id: int, fragment: string}>
+     */
+    private function addresses(array $pages, array $redirects, RedirectResolver $resolver): array
+    {
+        $entries = [];
+        foreach ($pages as $title) {
+            if (isset($this->pageIds[$title])) {
+                $entries[$this->key($title)] = ['id' => $this->pageIds[$title], 'fragment' => ''];
+            }
+        }
+        foreach (array_keys($redirects) as $from) {
+            $target = $resolver->resolve((string) $from);
+            if ($target === null) {
+                $this->report->add('dead redirect', (string) $from, $redirects[$from]['to']);
+            } elseif (isset($this->pageIds[$target['title']])) {
+                $entries += [$this->key((string) $from) => ['id' => $this->pageIds[$target['title']], 'fragment' => $target['fragment']]];
+            }
+        }
+        if (! $this->dryRun) {
+            foreach (array_keys($this->files) as $name) {
+                $media = $this->mediaImporter->find((string) $name);
+                if ($media !== null) {
+                    $entries['File:'.$this->key((string) $name)] = ['id' => $media['id'], 'fragment' => ''];
+                }
+            }
+        }
+
+        return $entries;
+    }
+
+    private function key(string $title): string
+    {
+        return str_replace(' ', '_', $title);
+    }
+
+    private function setFrontPage(): void
+    {
+        $id = $this->pageIds[$this->mainPage] ?? 0;
+        if ($id !== 0 && $id === $this->frontPageId && get_post_status($id) === 'publish') {
+            update_option('show_on_front', 'page');
+            update_option('page_on_front', $id);
+        }
+    }
+
+    /** @param  array<int, string>  $pages */
+    private function finish(array $pages, ?string $sidebar): void
+    {
+        if (! $this->dryRun && $sidebar !== null) {
+            $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$title] ?? null);
+            foreach ($skipped as $entry) {
+                $this->report->add('menu entry skipped', $entry);
+            }
+        }
+        foreach (array_keys(array_diff_key($this->files, $this->usedFiles)) as $name) {
+            $this->report->add('unused file', (string) $name);
+        }
+        foreach ($this->pageImporter->all() as $wikiId => $postId) {
+            if (! isset($pages[$wikiId])) {
+                $this->report->add('gone from wiki', get_post($postId)->post_title);
+            }
+        }
+    }
+}
