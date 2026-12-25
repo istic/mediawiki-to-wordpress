@@ -4,3 +4,5 @@
 /.phpunit.result.cache
 /.phpunit.cache/
 wiki-import-*.csv
+/tests/wp-content/uploads/
+graphify-out/

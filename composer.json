@@ -1,0 +1,39 @@
+{
+    "name": "istic/mediawiki-to-wordpress",
+    "description": "Imports MediaWiki sites into WordPress multisite subsites, and keeps their old addresses working.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.1",
+        "ext-dom": "*",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "roots/wordpress-no-content": "^7.2",
+        "wp-phpunit/wp-phpunit": "^7.2",
+        "yoast/phpunit-polyfills": "^4.0",
+        "phpunit/phpunit": "^9.6",
+        "laravel/pint": "^1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ludoistic\\WikiImport\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ludoistic\\WikiImport\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "pint --test",
+        "format": "pint"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.1"
+        }
+    }
+}

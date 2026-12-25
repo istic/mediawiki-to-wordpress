@@ -16,7 +16,7 @@
 - `Requires PHP: 8.1`, `Requires at least: 6.6`, `Network: true`. Confirm Ludoistic's PHP version before installing.
 - Namespace `Ludoistic\WikiImport`; classes in `src/`, tests in `tests/`.
 - Supports MediaWiki 1.39 and 1.45 output.
-- User-Agent is `ludoistic-wiki-import/1.0`, with no personal details.
+- User-Agent is `mediawiki-to-wordpress/1.0`, with no personal details.
 - Never overwrite a WordPress edit without `--overwrite`. Never drop content without a report entry.
 - Tests never use the network; they use fixtures in `tests/fixtures/`.
 - Every task runs test-first: write the listed tests, run `composer test -- --filter <TestClass>` and see them fail, implement, see them pass, commit.

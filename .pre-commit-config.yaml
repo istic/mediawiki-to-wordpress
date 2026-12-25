@@ -1,0 +1,44 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+  - repo: local
+    hooks:
+      - id: laravel-pint
+        name: Laravel Pint
+        entry: vendor/bin/pint
+        language: system
+        types: [php]
+        pass_filenames: true
+      - id: composer-validate
+        name: Composer lock file in sync
+        entry: composer validate --no-check-publish
+        language: system
+        files: composer\.(json|lock)$
+        pass_filenames: false
+      - id: graphify
+        name: Graphify (rebuild knowledge graph)
+        entry: bash -c 'PYTHONHASHSEED=0 graphify update .'
+        language: python
+        additional_dependencies: ["graphifyy==0.9.12"]
+        types_or: [javascript, ts, tsx, jsx, php]
+        exclude: ^graphify-out/
+        pass_filenames: false
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args:
+          - "--baseline"
+          - ".secrets.baseline"
+        exclude: composer.lock
