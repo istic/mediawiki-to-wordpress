@@ -5,8 +5,7 @@
     "license": "GPL-2.0-or-later",
     "require": {
         "php": ">=8.1",
-        "ext-dom": "*",
-        "ext-mbstring": "*"
+        "ext-dom": "*"
     },
     "require-dev": {
         "roots/wordpress-no-content": "^7.2",

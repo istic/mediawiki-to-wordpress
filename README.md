@@ -7,7 +7,7 @@ It reads the wiki through its public API, so it needs no database access or expo
 ## Requirements
 
 - WordPress 6.6 or later, as a multisite network, with pretty permalinks
-- PHP 8.1 or later, with the `dom`, `mbstring` and `gd` extensions
+- PHP 8.1 or later, with the `dom` and `gd` extensions. `mbstring` is recommended: without it, old addresses with accented capitals only work when typed exactly
 - [WP-CLI](https://wp-cli.org/)
 - A wiki with an open API at `/w/api.php` or `/api.php`, and pages at the top level (`/Page_Name`). Tested with MediaWiki 1.39 and 1.45.
 
@@ -18,6 +18,8 @@ Copy this repository to `wp-content/plugins/mediawiki-to-wordpress`, then:
 ```bash
 wp plugin activate mediawiki-to-wordpress --network
 ```
+
+While it's active, new subsites start without WordPress's "Hello world!" post and "Sample Page". Existing subsites aren't touched.
 
 There is nothing to build, and Composer is only needed for development. Leave the plugin active after importing: it does the redirecting.
 

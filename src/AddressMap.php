@@ -36,9 +36,9 @@ class AddressMap
             return $entries[$key];
         }
 
-        $lower = mb_strtolower($key);
+        $lower = Text::lower($key);
         foreach ($entries as $candidate => $entry) {
-            if (mb_strtolower((string) $candidate) === $lower) {
+            if (Text::lower((string) $candidate) === $lower) {
                 return $entry;
             }
         }
