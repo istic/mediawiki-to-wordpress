@@ -101,7 +101,7 @@ class ImportRunner
             $this->addressMap->save($single ? $entries + $this->addressMap->all() : $entries);
         }
         if (! $single) {
-            $this->finish($pages, $sidebar);
+            $this->finish($pages, $sidebar, $resolver);
         }
 
         return $this->report;
@@ -202,7 +202,7 @@ class ImportRunner
         if ($page->customHtmlBlocks > 0) {
             $this->report->add('custom HTML', $title, (string) $page->customHtmlBlocks);
         }
-        if (preg_match('/\bdraft\b/i', $title) || preg_match('/\bWIP\b|work in progress/i', wp_strip_all_tags($page->content))) {
+        if (preg_match('/\bdraft\b/i', $title) || preg_match('/\bWIP\b|work in progress|under construction/i', wp_strip_all_tags($page->content))) {
             $this->report->add('draft or WIP', $title);
         }
     }
@@ -255,10 +255,10 @@ class ImportRunner
     }
 
     /** @param  array<int, string>  $pages */
-    private function finish(array $pages, ?string $sidebar): void
+    private function finish(array $pages, ?string $sidebar, RedirectResolver $resolver): void
     {
         if (! $this->dryRun && $sidebar !== null) {
-            $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$title] ?? null);
+            $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$resolver->resolve($title)['title'] ?? ''] ?? null);
             foreach ($skipped as $entry) {
                 $this->report->add('menu entry skipped', $entry);
             }

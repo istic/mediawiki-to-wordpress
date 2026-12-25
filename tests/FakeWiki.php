@@ -27,6 +27,8 @@ class FakeWiki extends WikiClient
     /** @var string[] */
     public array $broken = [];
 
+    public string $sidebar = "Rules,\n* Combat and Injury\n* Gone";
+
     public string $articlePath = '/$1';
 
     public function __construct()
@@ -68,7 +70,7 @@ class FakeWiki extends WikiClient
 
     public function source(string $title): ?string
     {
-        return $title === 'MediaWiki:Tweeki-navbar-left' ? "Rules,\n* Combat and Injury\n* Gone" : null;
+        return $title === 'MediaWiki:Tweeki-navbar-left' ? $this->sidebar : null;
     }
 
     private function failIfBroken(string $what): void

@@ -80,7 +80,7 @@ class ImportRunnerTest extends WP_UnitTestCase
     public function test_report_lists_what_needs_a_look(): void
     {
         $this->wiki->html['Rules Draft'] = '<p>x</p>';
-        $this->wiki->html['Half Done'] = '<div style="color:red">This page is a WIP</div>';
+        $this->wiki->html['Half Done'] = '<div style="color:red">This page is currently under construction</div>';
         $report = $this->import();
 
         $this->assertSame(['Dead End'], $this->subjects($report, 'dead redirect'));
@@ -179,6 +179,15 @@ class ImportRunnerTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('New front', get_post((int) get_option('page_on_front'))->post_content);
         $this->assertNotNull((new AddressMap)->lookup('Old_Name'));
         $this->assertSame([], $this->subjects($report, 'unused file'));
+    }
+
+    public function test_menu_follows_wiki_redirects(): void
+    {
+        $this->wiki->sidebar = "Rules,\n* Old Name";
+        $this->import();
+
+        $this->assertSame((string) get_page_by_path('combat-and-injury')->ID, wp_get_nav_menu_items('Wiki menu')[1]->object_id);
+        $this->assertSame('Old Name', wp_get_nav_menu_items('Wiki menu')[1]->title);
     }
 
     public function test_reports_progress(): void

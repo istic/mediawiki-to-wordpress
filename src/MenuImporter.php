@@ -91,7 +91,7 @@ class MenuImporter
             'menu-item-type' => 'post_type',
             'menu-item-object' => 'page',
             'menu-item-object-id' => $id,
-            'menu-item-title' => $label,
+            'menu-item-title' => $label !== '' ? $label : $title,
         ];
     }
 
