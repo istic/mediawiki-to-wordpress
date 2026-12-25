@@ -66,16 +66,12 @@ class WikiClient
     /** @return array<string, array{to: string, fragment: string}> */
     public function redirects(): array
     {
-        $query = [
-            'generator' => 'allpages',
-            'gapnamespace' => 0,
-            'gapfilterredir' => 'redirects',
-            'gaplimit' => 50,
-            'redirects' => 1,
-        ];
+        $list = $this->query('allpages', ['list' => 'allpages', 'apnamespace' => 0, 'apfilterredir' => 'redirects', 'aplimit' => 'max']);
         $redirects = [];
-        foreach ($this->query('redirects', $query) as $redirect) {
-            $redirects[$redirect['from']] = ['to' => $redirect['to'], 'fragment' => $redirect['tofragment'] ?? ''];
+        foreach (array_chunk(array_column($list, 'title'), 50) as $titles) {
+            foreach ($this->query('redirects', ['titles' => implode('|', $titles), 'redirects' => 1]) as $redirect) {
+                $redirects[$redirect['from']] = ['to' => $redirect['to'], 'fragment' => $redirect['tofragment'] ?? ''];
+            }
         }
 
         return $redirects;

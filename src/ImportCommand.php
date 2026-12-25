@@ -48,7 +48,9 @@ class ImportCommand
         }
 
         try {
-            $report = (new ImportRunner(new WikiClient($arguments[0]), $this->author($options['author'] ?? null)))->run([
+            $report = (new ImportRunner(new WikiClient($arguments[0]), $this->author($options['author'] ?? null), static function (int $done, int $total, string $what): void {
+                WP_CLI::log("[$done/$total] $what");
+            }))->run([
                 'dry_run' => isset($options['dry-run']),
                 'page' => $options['page'] ?? null,
                 'overwrite' => isset($options['overwrite']),

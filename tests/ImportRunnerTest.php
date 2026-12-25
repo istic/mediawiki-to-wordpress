@@ -181,6 +181,16 @@ class ImportRunnerTest extends WP_UnitTestCase
         $this->assertSame([], $this->subjects($report, 'unused file'));
     }
 
+    public function test_reports_progress(): void
+    {
+        $steps = [];
+        (new ImportRunner($this->wiki, 1, static function (int $done, int $total, string $what) use (&$steps): void {
+            $steps[] = "$done/$total $what";
+        }))->run();
+
+        $this->assertSame(['1/5 Vallum.png', '2/5 Spare.png', '3/5 Main Page', '4/5 Vallum', '5/5 Combat and Injury'], $steps);
+    }
+
     public function test_unknown_single_page_is_refused(): void
     {
         $this->expectException(WikiException::class);

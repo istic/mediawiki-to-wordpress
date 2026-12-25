@@ -36,8 +36,13 @@ class ImportRunner
     /** @var array<string, true> */
     private array $usedFiles = [];
 
-    public function __construct(private WikiClient $wiki, int $authorId)
+    /** @var callable(int, int, string): void */
+    private $progress;
+
+    /** @param  callable(int, int, string): void|null  $progress  Called with the step number, total steps and what is being imported. */
+    public function __construct(private WikiClient $wiki, int $authorId, ?callable $progress = null)
     {
+        $this->progress = $progress ?? static function (): void {};
         $this->pageImporter = new PageImporter($authorId);
         $this->mediaImporter = new MediaImporter($authorId);
         $this->addressMap = new AddressMap;
@@ -72,10 +77,12 @@ class ImportRunner
         }
 
         $this->prepare($pages, $selected);
-        if (! $single) {
-            foreach ($this->files as $file) {
-                $this->importFile($file);
-            }
+        $files = $single || $this->dryRun ? [] : $this->files;
+        $total = count($files) + count($selected);
+        $done = 0;
+        foreach ($files as $file) {
+            ($this->progress)(++$done, $total, $file['name']);
+            $this->importFile($file);
         }
 
         $converter = new PageConverter(
@@ -84,6 +91,7 @@ class ImportRunner
             (string) wp_parse_url($site['server'], PHP_URL_HOST)
         );
         foreach ($selected as $title) {
+            ($this->progress)(++$done, $total, $title);
             $this->importPage($title, $converter, $options['overwrite'] ?? false);
         }
 
@@ -122,9 +130,6 @@ class ImportRunner
     /** @param  array{name: string, url: string, mime: string}  $file */
     private function importFile(array $file): void
     {
-        if ($this->dryRun) {
-            return;
-        }
         $result = $this->mediaImporter->import($file);
         if (is_wp_error($result)) {
             $this->report->add('failed file', $file['name'], $result->get_error_message());

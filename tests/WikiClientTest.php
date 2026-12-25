@@ -72,22 +72,24 @@ class WikiClientTest extends WP_UnitTestCase
         $this->assertSame([], $this->client([[200, self::SITE], [200, ['batchcomplete' => true]]])->pages());
     }
 
-    public function test_redirects_are_one_hop_with_fragment(): void
+    public function test_redirects_are_listed_then_looked_up_in_batches(): void
     {
+        $titles = array_map(static fn (int $number): string => "R$number", range(1, 51));
         $client = $this->client([
             [200, self::SITE],
-            [200, ['query' => [
-                'redirects' => [
-                    ['from' => 'A', 'to' => 'B'],
-                    ['from' => 'C', 'to' => 'D', 'tofragment' => 'Some part'],
-                ],
-            ]]],
+            [200, ['query' => ['allpages' => array_map(static fn (string $title): array => ['pageid' => 1, 'title' => $title], $titles)]]],
+            [200, ['query' => ['redirects' => [['from' => 'R1', 'to' => 'B'], ['from' => 'R2', 'to' => 'D', 'tofragment' => 'Some part']]]]],
+            [200, ['query' => ['redirects' => [['from' => 'R51', 'to' => 'E']]]]],
         ]);
 
         $this->assertSame([
-            'A' => ['to' => 'B', 'fragment' => ''],
-            'C' => ['to' => 'D', 'fragment' => 'Some part'],
+            'R1' => ['to' => 'B', 'fragment' => ''],
+            'R2' => ['to' => 'D', 'fragment' => 'Some part'],
+            'R51' => ['to' => 'E', 'fragment' => ''],
         ], $client->redirects());
+        $this->assertStringContainsString('apfilterredir=redirects', $this->requested[1]);
+        $this->assertStringContainsString('titles='.rawurlencode(implode('|', array_slice($titles, 0, 50))).'&', $this->requested[2]);
+        $this->assertStringContainsString('titles=R51&', $this->requested[3]);
     }
 
     public function test_files(): void
