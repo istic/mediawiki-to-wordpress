@@ -145,12 +145,13 @@ class PageImporter
 
     /**
      * Whether the wiki's side of a page is the same apart from where other pages have been filed.
+     * Only addresses ending in a slash are pages, so a replaced image still counts as a change.
      *
      * @param  array<string, string>  $saved
      */
     private function onlyAddressesDiffer(array $saved, string $title, string $content): bool
     {
-        $flatten = static fn (string $text): string => (string) preg_replace('~'.preg_quote(home_url('/'), '~').'(?:[^/"#?\s<]+/)+(?=[^/"#?\s<]+/)~', home_url('/'), $text);
+        $flatten = static fn (string $text): string => (string) preg_replace('~'.preg_quote(home_url('/'), '~').'(?:[^/"#?\s<]+/)+(?=[^/"#?\s<]+/["#?\s<])~', home_url('/'), $text);
         $snapshot = ['home' => $saved['home'] ?? '', 'title' => $saved['source_title'] ?? $saved['title'] ?? '', 'content' => $saved['source_content'] ?? $saved['content'] ?? ''];
 
         return ! empty($saved['imported'])

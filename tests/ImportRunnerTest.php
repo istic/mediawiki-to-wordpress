@@ -405,4 +405,34 @@ class ImportRunnerTest extends WP_UnitTestCase
         $this->assertStringContainsString('Worlds', do_blocks('<!-- wp:navigation /-->'));
         $this->assertStringNotContainsString('Lost', do_blocks('<!-- wp:navigation /-->'));
     }
+
+    public function test_page_that_cannot_be_filed_does_not_stop_the_import(): void
+    {
+        $this->wikiWithHub();
+        $refuse = static fn (bool $empty, array $post): bool => $empty || ($post['post_title'] === 'Vallum' && $post['post_parent'] > 0);
+        add_filter('wp_insert_post_empty_content', $refuse, 10, 2);
+        $report = $this->import();
+        remove_filter('wp_insert_post_empty_content', $refuse);
+
+        $this->assertSame(['Vallum'], $this->subjects($report, 'failed filing'));
+        $this->assertCount(5, $this->subjects($report, 'created'));
+        $this->assertNotNull(get_page_by_path('worlds/agrial'));
+
+        $this->import();
+        $this->assertNotNull(get_page_by_path('worlds/vallum'));
+    }
+
+    public function test_page_taken_out_of_the_menu_loses_its_section(): void
+    {
+        $this->wikiWithHub();
+        $this->import();
+        $worlds = get_page_by_path('worlds')->ID;
+        $this->wiki->sidebar = "Setting,\n* Lost";
+
+        $this->import(['dry_run' => true]);
+        $this->assertSame('Setting', get_post_meta($worlds, PageTrail::SECTION, true));
+        $this->import();
+        $this->assertSame('', get_post_meta($worlds, PageTrail::SECTION, true));
+        $this->assertSame('Setting', get_post_meta(get_page_by_path('lost')->ID, PageTrail::SECTION, true));
+    }
 }

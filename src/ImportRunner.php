@@ -236,8 +236,12 @@ class ImportRunner
         $tree = (new PageTree)->build(array_map('strval', array_keys($menu)), $links, $this->mainPage);
 
         if (! $this->dryRun) {
-            foreach ($menu as $title => $section) {
-                update_post_meta($this->pageIds[$title], PageTrail::SECTION, wp_slash($section));
+            foreach ($pages as $title) {
+                if (isset($menu[$title])) {
+                    update_post_meta($this->pageIds[$title], PageTrail::SECTION, wp_slash($menu[$title]));
+                } else {
+                    delete_post_meta($this->pageIds[$title], PageTrail::SECTION);
+                }
             }
         }
         $filer = new PageFiler;
@@ -250,7 +254,13 @@ class ImportRunner
             if ($place === null) {
                 $this->report->add('not filed', $title, 'Nothing in the menu leads to it');
             } elseif ($place['parent'] !== null) {
-                $isFiled = $this->dryRun || $filer->file($id, $this->pageIds[$place['parent']], $place['order']);
+                try {
+                    $isFiled = $this->dryRun || $filer->file($id, $this->pageIds[$place['parent']], $place['order']);
+                } catch (WikiException $exception) {
+                    $this->report->add('failed filing', $title, $exception->getMessage());
+
+                    continue;
+                }
                 if ($isFiled && $place['alternatives'] !== []) {
                     $this->report->add('filed by guess', $title, $place['parent'].' (or: '.implode('; ', $place['alternatives']).')');
                 }

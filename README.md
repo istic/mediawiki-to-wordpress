@@ -76,7 +76,7 @@ Each run writes `wiki-import-<date>.csv` to the current folder.
 | `removed element` | WordPress does not allow this kind of element, such as an embedded frame, so it was left out |
 | `filed by guess` | Could belong under more than one page. The detail column has the one chosen, then the others |
 | `not filed` | Nothing in the menu leads to it, so it's only reachable by search or a direct link |
-| `failed filing` | Some pages couldn't be read, so none were filed. Run the command again |
+| `failed filing` | The page couldn't be filed, or some pages couldn't be read and so none were. Run the command again |
 | `header menu` | The wiki's menu is now in the header |
 | `custom HTML` | Has parts with no block equivalent, kept as Custom HTML |
 | `draft or WIP` | Looks unfinished. Published, as it was on the wiki |
