@@ -21,7 +21,7 @@ class RedirectResolver
     {
         $this->pages = array_fill_keys($pageTitles, true);
         foreach ([...$pageTitles, ...array_keys($redirects)] as $title) {
-            $this->byLowerCase[mb_strtolower((string) $title)] ??= (string) $title;
+            $this->byLowerCase[Text::lower((string) $title)] ??= (string) $title;
         }
     }
 
@@ -34,7 +34,7 @@ class RedirectResolver
 
         while (true) {
             if (! isset($this->pages[$title]) && ! isset($this->redirects[$title])) {
-                $title = $this->byLowerCase[mb_strtolower($title)] ?? null;
+                $title = $this->byLowerCase[Text::lower($title)] ?? null;
             }
             if ($title === null || isset($seen[$title])) {
                 return null;
