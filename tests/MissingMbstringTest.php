@@ -13,7 +13,7 @@ class MissingMbstringTest extends WP_UnitTestCase
     private function run_without_mbstring(string $code): string
     {
         $source = dirname(__DIR__).'/src';
-        $code = "foreach (glob('$source/{AddressMap,RedirectResolver,Text}.php', GLOB_BRACE) as \$file) { require \$file; } $code";
+        $code = "require '$source/Text.php'; require '$source/AddressMap.php'; require '$source/RedirectResolver.php'; $code";
 
         return (string) shell_exec(escapeshellarg(PHP_BINARY).' -n -d display_errors=1 -d disable_functions=mb_strtolower -r '.escapeshellarg($code).' 2>&1');
     }
