@@ -19,6 +19,8 @@ Copy this repository to `wp-content/plugins/mediawiki-to-wordpress`, then:
 wp plugin activate mediawiki-to-wordpress --network
 ```
 
+While it's active, new subsites start without WordPress's "Hello world!" post and "Sample Page". Existing subsites aren't touched.
+
 There is nothing to build, and Composer is only needed for development. Leave the plugin active after importing: it does the redirecting.
 
 Run WP-CLI as the user that owns `wp-content/uploads`, usually `www-data`. Files imported as root can't be managed from WordPress.
