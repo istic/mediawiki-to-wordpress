@@ -33,7 +33,7 @@ class MenuImporter
         add_term_meta($menuId, self::UNFINISHED, '1');
         $unresolved = [];
 
-        foreach ($this->parse($wikitext) as $group) {
+        foreach (WikiMenu::parse($wikitext) as $group) {
             $children = [];
             foreach ($group['entries'] as $entry) {
                 $item = $this->item($entry, $pageId);
@@ -68,25 +68,6 @@ class MenuImporter
         return $unresolved;
     }
 
-    /** @return list<array{label: string, entries: string[]}> */
-    private function parse(string $wikitext): array
-    {
-        $groups = [];
-        foreach (preg_split('/\R/', $wikitext) as $line) {
-            $line = trim($line);
-            if ($line === '') {
-                continue;
-            }
-            if ($line[0] === '*' && $groups !== []) {
-                $groups[array_key_last($groups)]['entries'][] = trim(ltrim($line, '*'));
-            } else {
-                $groups[] = ['label' => rtrim(ltrim($line, '* '), ', '), 'entries' => []];
-            }
-        }
-
-        return $groups;
-    }
-
     /**
      * @param  callable(string): ?int  $pageId
      * @return array<string, mixed>|null
@@ -97,7 +78,8 @@ class MenuImporter
             return ['menu-item-type' => 'custom', 'menu-item-title' => $match[2], 'menu-item-url' => $match[1]];
         }
 
-        [$title, $label] = array_map('trim', explode('|', trim($entry, '[]'), 2)) + [1 => ''];
+        $title = WikiMenu::title($entry);
+        $label = trim(explode('|', trim($entry, '[]'), 2)[1] ?? '');
         $id = $pageId($title);
 
         return $id === null ? null : [

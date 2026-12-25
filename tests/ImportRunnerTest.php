@@ -4,6 +4,8 @@ namespace Ludoistic\WikiImport\Tests;
 
 use Ludoistic\WikiImport\AddressMap;
 use Ludoistic\WikiImport\ImportRunner;
+use Ludoistic\WikiImport\OldAddressRedirector;
+use Ludoistic\WikiImport\PageTrail;
 use Ludoistic\WikiImport\Report;
 use Ludoistic\WikiImport\WikiException;
 use WP_UnitTestCase;
@@ -307,5 +309,100 @@ class ImportRunnerTest extends WP_UnitTestCase
 
         $this->assertFalse($this->import()->hasFailures());
         $this->assertNotFalse(wp_get_nav_menu_object('Wiki menu'));
+    }
+
+    private function wikiWithHub(): void
+    {
+        $this->wiki->sidebar = "Setting,\n* Worlds";
+        $this->wiki->html = [
+            'Main Page' => '<p><a href="/Vallum">Vallum</a></p>',
+            'Worlds' => '<ul><li><a href="/Old_Name">Agrial</a></li><li><a href="/Vallum">Vallum</a></li></ul>',
+            'Vallum' => '<p>Near <a href="/Agrial">Agrial</a></p>',
+            'Agrial' => '<p>x</p>',
+            'Lost' => '<p>x</p>',
+        ];
+        $this->wiki->redirects = ['Old Name' => ['to' => 'Agrial', 'fragment' => '']];
+    }
+
+    public function test_pages_are_filed_under_their_hub(): void
+    {
+        $this->wikiWithHub();
+        $report = $this->import();
+
+        $vallum = get_page_by_path('worlds/vallum');
+        $this->assertSame(['Vallum', 2], [$vallum->post_title, $vallum->menu_order]);
+        $this->assertStringContainsString(home_url('/worlds/agrial/'), $vallum->post_content);
+        $this->assertSame('Setting', get_post_meta($vallum->post_parent, PageTrail::SECTION, true));
+        $this->assertSame(['Lost'], $this->subjects($report, 'not filed'));
+        $this->assertSame([], $this->subjects($report, 'filed by guess'));
+        $this->assertSame($vallum->ID, (new AddressMap)->lookup('Vallum')['id']);
+
+        $again = $this->import();
+        $this->assertCount(5, $this->subjects($again, 'unchanged'));
+    }
+
+    public function test_guesses_are_reported_once_and_in_a_dry_run(): void
+    {
+        $this->wikiWithHub();
+        $this->wiki->sidebar .= "\n* Lost";
+        $this->wiki->html['Lost'] = '<ul><li><a href="/Vallum">Vallum</a></li></ul>';
+
+        $dry = $this->import(['dry_run' => true]);
+        $guess = array_values(array_filter($dry->entries(), static fn (array $entry): bool => $entry['kind'] === 'filed by guess'));
+        $this->assertSame([['kind' => 'filed by guess', 'subject' => 'Vallum', 'detail' => 'Worlds (or: Lost)']], $guess);
+        $this->assertSame(['Vallum'], $this->subjects($this->import(), 'filed by guess'));
+        $this->assertSame([], $this->subjects($this->import(), 'filed by guess'));
+    }
+
+    public function test_moved_pages_stay_where_they_were_put(): void
+    {
+        $this->wikiWithHub();
+        $this->import();
+        $vallum = get_page_by_path('worlds/vallum')->ID;
+        wp_update_post(['ID' => $vallum, 'post_parent' => 0]);
+        $this->import();
+
+        $this->assertSame(0, get_post($vallum)->post_parent);
+    }
+
+    public function test_nothing_is_filed_while_a_page_cannot_be_read(): void
+    {
+        $this->wikiWithHub();
+        $this->wiki->broken = ['Worlds'];
+        $report = $this->import();
+        $this->assertSame(['Worlds'], $this->subjects($report, 'failed page'));
+        $this->assertSame(['Pages'], $this->subjects($report, 'failed filing'));
+        $this->assertNotNull(get_page_by_path('vallum'));
+
+        $this->wiki->broken = [];
+        $this->import();
+        $this->assertNotNull(get_page_by_path('worlds/vallum'));
+    }
+
+    public function test_site_imported_before_filing_existed_is_brought_up_to_date(): void
+    {
+        $this->wikiWithHub();
+        foreach (['Main Page', 'Worlds', 'Vallum', 'Agrial', 'Lost'] as $title) {
+            $this->import(['page' => $title]);
+        }
+        $agrial = get_page_by_path('agrial')->ID;
+        wp_update_post(['ID' => get_page_by_path('vallum')->ID, 'post_content' => 'By hand']);
+        $report = $this->import();
+
+        $this->assertSame($agrial, get_page_by_path('worlds/agrial')->ID);
+        $this->assertSame(['Vallum'], $this->subjects($report, 'kept'), 'A changed link address is not a change on the wiki');
+        $this->assertSame('By hand', get_page_by_path('worlds/vallum')->post_content);
+        $this->go_to(home_url('/agrial/'));
+        $this->assertSame(home_url('/worlds/agrial/'), (new OldAddressRedirector(new AddressMap))->target('/agrial/'));
+    }
+
+    public function test_block_theme_header_uses_the_wiki_menu(): void
+    {
+        switch_theme('test-block-theme');
+        $this->wikiWithHub();
+        $this->import();
+
+        $this->assertStringContainsString('Worlds', do_blocks('<!-- wp:navigation /-->'));
+        $this->assertStringNotContainsString('Lost', do_blocks('<!-- wp:navigation /-->'));
     }
 }

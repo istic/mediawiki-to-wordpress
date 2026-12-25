@@ -93,9 +93,20 @@ class ImportRunner
             fn (string $name): ?array => $this->media($name),
             (string) wp_parse_url($site['server'], PHP_URL_HOST)
         );
+        $html = [];
         foreach ($selected as $title) {
             ($this->progress)(++$done, $total, $title);
-            $this->importPage($title, $converter, $options['overwrite'] ?? false);
+            try {
+                $html[$title] = $this->wiki->render($title);
+            } catch (WikiException $exception) {
+                $this->report->add('failed page', $title, $exception->getMessage());
+            }
+        }
+        if (! $single) {
+            $this->filePages($html, $selected, WikiMenu::sections($sidebar ?? ''), $converter, $resolver);
+        }
+        foreach ($html as $title => $source) {
+            $this->importPage((string) $title, $source, $converter, $options['overwrite'] ?? false);
         }
 
         $entries = $this->addresses($selected, $single ? [] : $redirects, $resolver);
@@ -190,10 +201,67 @@ class ImportRunner
         return $url.($fragment === '' ? '' : "#$fragment");
     }
 
-    private function importPage(string $title, PageConverter $converter, bool $overwrite): void
+    /**
+     * Files pages under their hubs. This comes before any page is saved, because it changes their addresses.
+     *
+     * @param  array<string, string>  $html
+     * @param  array<int, string>  $pages
+     * @param  array<string, string>  $sections
+     */
+    private function filePages(array $html, array $pages, array $sections, PageConverter $converter, RedirectResolver $resolver): void
+    {
+        if (count($html) < count($pages)) {
+            $this->report->add('failed filing', 'Pages', 'Some pages could not be read, so none were filed under their hubs this time');
+
+            return;
+        }
+
+        $menu = [];
+        foreach ($sections as $entry => $section) {
+            $title = $resolver->resolve((string) $entry)['title'] ?? null;
+            if ($title !== null) {
+                $menu[$title] ??= $section;
+            }
+        }
+        $links = [];
+        foreach ($html as $title => $source) {
+            $links[$title] = [];
+            foreach ($converter->pageLinks($source) as $link) {
+                $target = $resolver->resolve($link['title'])['title'] ?? null;
+                if ($target !== null) {
+                    $links[$title][] = ['title' => $target, 'leads' => $link['leads']];
+                }
+            }
+        }
+        $tree = (new PageTree)->build(array_map('strval', array_keys($menu)), $links, $this->mainPage);
+
+        if (! $this->dryRun) {
+            foreach ($menu as $title => $section) {
+                update_post_meta($this->pageIds[$title], PageTrail::SECTION, wp_slash($section));
+            }
+        }
+        $filer = new PageFiler;
+        foreach ($pages as $title) {
+            $id = $this->pageIds[$title] ?? null;
+            if ($title === $this->mainPage || isset($menu[$title]) || ($id !== null && ! $filer->canFile($id))) {
+                continue;
+            }
+            $place = $tree[$title] ?? null;
+            if ($place === null) {
+                $this->report->add('not filed', $title, 'Nothing in the menu leads to it');
+            } elseif ($place['parent'] !== null) {
+                $isFiled = $this->dryRun || $filer->file($id, $this->pageIds[$place['parent']], $place['order']);
+                if ($isFiled && $place['alternatives'] !== []) {
+                    $this->report->add('filed by guess', $title, $place['parent'].' (or: '.implode('; ', $place['alternatives']).')');
+                }
+            }
+        }
+    }
+
+    private function importPage(string $title, string $html, PageConverter $converter, bool $overwrite): void
     {
         try {
-            $page = $converter->convert($this->wiki->render($title));
+            $page = $converter->convert($html);
             $result = $this->dryRun ? 'would import' : $this->pageImporter->save($this->pageIds[$title], $title, $page->content, $overwrite);
         } catch (WikiException $exception) {
             $this->report->add('failed page', $title, $exception->getMessage());
@@ -274,6 +342,9 @@ class ImportRunner
             $skipped = [];
             try {
                 $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$resolver->resolve($title)['title'] ?? ''] ?? null);
+                if ((new HeaderMenu)->publish()) {
+                    $this->report->add('header menu', MenuImporter::NAME, 'Now shown in the header');
+                }
             } catch (WikiException $exception) {
                 $this->report->add('failed menu', MenuImporter::NAME, $exception->getMessage());
             }

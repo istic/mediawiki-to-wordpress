@@ -315,4 +315,26 @@ class PageConverterTest extends WP_UnitTestCase
         $this->assertSame(['iframe'], $page->removedElements);
         $this->assertSame([], $this->convert('<p>a</p>')->removedElements);
     }
+
+    /** @dataProvider pageLinks */
+    public function test_finds_links_to_pages(string $html, array $expected): void
+    {
+        $converter = new PageConverter(static fn (): ?string => null, static fn (): ?array => null, 'wiki.test');
+
+        $this->assertSame($expected, $converter->pageLinks($html));
+    }
+
+    /** @return array<string, array{0: string, 1: list<array{title: string, leads: bool}>}> */
+    public function pageLinks(): array
+    {
+        $lead = static fn (string $title): array => ['title' => $title, 'leads' => true];
+
+        return [
+            'list' => ['<ul><li><a href="/A_One">A</a> - about</li><li> <b><a href="/B">B</a></b></li></ul>', [$lead('A One'), $lead('B')]],
+            'sentence' => ['<p>See <a href="/A">A</a></p>', [['title' => 'A', 'leads' => false]]],
+            'table and lines' => ['<table><tr><td><a href="/A">A</a></td><th><a href="/B">B</a></th></tr></table><p>x<br/><a href="/C">C</a></p>', [$lead('A'), $lead('B'), $lead('C')]],
+            'after a closed block' => ['<div><p>Intro</p><a href="/A">A</a></div>', [$lead('A')]],
+            'not pages' => ['<p><a href="https://x.test/A">x</a><a href="/File:A.png">f</a><a href="#s">s</a><a class="new" href="/N">n</a><a href="https://wiki.test/">w</a></p><div id="toc"><a href="/T">t</a></div>', []],
+        ];
+    }
 }

@@ -13,6 +13,7 @@ use Ludoistic\WikiImport\AddressMap;
 use Ludoistic\WikiImport\ExampleContent;
 use Ludoistic\WikiImport\ImportCommand;
 use Ludoistic\WikiImport\OldAddressRedirector;
+use Ludoistic\WikiImport\PageTrail;
 
 defined('ABSPATH') || exit;
 
@@ -29,6 +30,7 @@ spl_autoload_register(static function (string $class): void {
 
 add_action('template_redirect', [new OldAddressRedirector(new AddressMap), 'redirect'], 0);
 
+(new PageTrail)->register();
 add_action('wp_initialize_site', [ExampleContent::class, 'remove'], 100);
 
 if (defined('WP_CLI') && WP_CLI) {

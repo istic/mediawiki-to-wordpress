@@ -48,6 +48,16 @@ wp ludoistic import-wiki https://wiki.example.com --url=game.example.com
 
 It's safe to run again. Pages edited in WordPress are never overwritten unless you use `--overwrite`, and anything that failed is retried. The menu is only created once, as "Wiki menu", so your changes to it are kept.
 
+## Navigation
+
+A full import also sets up the site's navigation:
+
+- **Header.** With a block theme, the wiki's menu is shown in the header, unless you've already made one. With a classic theme it's assigned to the theme's primary menu.
+- **Filing.** Pages that aren't in the menu are filed under the page that lists them, so `Sector Report VII` ends up at `/the-story-so-far/sector-report-vii/`. Old addresses still work.
+- **On each page.** A trail above the title, and links to the previous page, the next page and the parent below the text.
+
+Some pages are listed in several places, so their parent is a guess. The report lists those, and pages nothing leads to. To move a page, change its **Parent** in WordPress; to reorder pages, change their **Order**. Each page is only filed once, so later imports won't undo your changes.
+
 ## The report
 
 Each run writes `wiki-import-<date>.csv` to the current folder.
@@ -64,6 +74,10 @@ Each run writes `wiki-import-<date>.csv` to the current folder.
 | `dead redirect` | Wiki redirects that lead nowhere, not carried over |
 | `missing file` | Files the page uses that the wiki doesn't have |
 | `removed element` | WordPress does not allow this kind of element, such as an embedded frame, so it was left out |
+| `filed by guess` | Could belong under more than one page. The detail column has the one chosen, then the others |
+| `not filed` | Nothing in the menu leads to it, so it's only reachable by search or a direct link |
+| `failed filing` | Some pages couldn't be read, so none were filed. Run the command again |
+| `header menu` | The wiki's menu is now in the header |
 | `custom HTML` | Has parts with no block equivalent, kept as Custom HTML |
 | `draft or WIP` | Looks unfinished. Published, as it was on the wiki |
 | `unused file` | Imported, but no page shows it |
