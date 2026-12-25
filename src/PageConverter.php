@@ -61,17 +61,7 @@ class PageConverter
         $this->customHtmlBlocks = 0;
         $this->finishedLinks = [];
 
-        $this->document = new DOMDocument;
-        $previous = libxml_use_internal_errors(true);
-        $this->document->loadHTML('<?xml encoding="utf-8"?><html><body>'.$html.'</body></html>');
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-
-        foreach (self::FURNITURE as $path) {
-            foreach ($this->find($path) as $node) {
-                $node->parentNode?->removeChild($node);
-            }
-        }
+        $this->load($html);
         foreach ($this->find('//span[contains(concat(" ", @class, " "), " mw-headline ")]') as $headline) {
             if ($headline->parentNode instanceof DOMElement) {
                 $headline->parentNode->setAttribute('id', $headline->getAttribute('id'));
@@ -95,6 +85,55 @@ class PageConverter
             $this->customHtmlBlocks,
             $removed,
         );
+    }
+
+    /**
+     * The links to other pages, in order.
+     *
+     * @return list<array{title: string, leads: bool}> A link leads if it starts a list entry, cell or line, as in an index.
+     */
+    public function pageLinks(string $html): array
+    {
+        $this->load($html);
+        $links = [];
+        $atStart = true;
+        $walk = function (DOMNode $parent) use (&$walk, &$links, &$atStart): void {
+            foreach ($parent->childNodes as $node) {
+                if ($node instanceof DOMText) {
+                    $atStart = $atStart && trim($node->data, " \t\r\n\u{A0}:•*–-") === '';
+
+                    continue;
+                }
+                $breaksLine = $node->nodeName === 'br' || ! in_array($node->nodeName, self::INLINE, true);
+                $atStart = $atStart || $breaksLine;
+                $target = $node->nodeName === 'a' && ! $this->hasClass($node, 'new') ? $this->wikiTarget($node->getAttribute('href')) : null;
+                if (($target['title'] ?? '') !== '') {
+                    $links[] = ['title' => $target['title'], 'leads' => $atStart];
+                }
+                $walk($node);
+                $atStart = $atStart || $breaksLine;
+            }
+        };
+        foreach ($this->find('//body') as $body) {
+            $walk($body);
+        }
+
+        return $links;
+    }
+
+    private function load(string $html): void
+    {
+        $this->document = new DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $this->document->loadHTML('<?xml encoding="utf-8"?><html><body>'.$html.'</body></html>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        foreach (self::FURNITURE as $path) {
+            foreach ($this->find($path) as $node) {
+                $node->parentNode?->removeChild($node);
+            }
+        }
     }
 
     /** @return DOMNode[] */

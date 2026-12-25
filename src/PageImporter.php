@@ -91,7 +91,7 @@ class PageImporter
 
         if (! $overwrite) {
             if ($edited) {
-                return $sourceChanged ? 'conflict' : 'kept';
+                return $sourceChanged && ! $this->onlyAddressesDiffer($saved, $title, $content) ? 'conflict' : 'kept';
             }
             if (! $sourceChanged) {
                 return 'unchanged';
@@ -104,16 +104,7 @@ class PageImporter
             $update['post_status'] = 'publish';
         }
 
-        // Content is already filtered above; a second pass would only re-encode the title.
-        $filtered = has_filter('content_save_pre', 'wp_filter_post_kses') !== false;
-        kses_remove_filters();
-        try {
-            $result = wp_update_post(wp_slash($update), true);
-        } finally {
-            if ($filtered) {
-                kses_init_filters();
-            }
-        }
+        $result = WithoutFilters::run(static fn () => wp_update_post(wp_slash($update), true));
         if (is_wp_error($result)) {
             throw new WikiException("Could not save \"$title\": ".$result->get_error_message());
         }
@@ -150,5 +141,21 @@ class PageImporter
 
         return $title === $moved($snapshot[$prefix.'title'] ?? $snapshot['title'])
             && $content === $moved($snapshot[$prefix.'content'] ?? $snapshot['content']);
+    }
+
+    /**
+     * Whether the wiki's side of a page is the same apart from where other pages have been filed.
+     * Only addresses ending in a slash are pages, so a replaced image still counts as a change.
+     *
+     * @param  array<string, string>  $saved
+     */
+    private function onlyAddressesDiffer(array $saved, string $title, string $content): bool
+    {
+        $flatten = static fn (string $text): string => (string) preg_replace('~'.preg_quote(home_url('/'), '~').'(?:[^/"#?\s<]+/)+(?=[^/"#?\s<]+/["#?\s<])~', home_url('/'), $text);
+        $snapshot = ['home' => $saved['home'] ?? '', 'title' => $saved['source_title'] ?? $saved['title'] ?? '', 'content' => $saved['source_content'] ?? $saved['content'] ?? ''];
+
+        return ! empty($saved['imported'])
+            && $title === $snapshot['title']
+            && $flatten($content) === $flatten(str_replace($snapshot['home'], home_url(), $snapshot['content']));
     }
 }

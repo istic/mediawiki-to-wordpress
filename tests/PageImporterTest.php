@@ -223,4 +223,27 @@ class PageImporterTest extends WP_UnitTestCase
             'base' => ['<base href="https://evil.test/"/>', '<base'],
         ];
     }
+
+    /** @dataProvider changedAddresses */
+    public function test_edited_page_is_only_a_conflict_if_the_wiki_text_changed(string $before, string $after, string $expected): void
+    {
+        $id = $this->import('<p>'.sprintf($before, home_url()).'</p>');
+        $this->edit($id);
+
+        $this->assertSame($expected, $this->importer->save($id, 'A Page', '<p>'.sprintf($after, home_url()).'</p>'));
+    }
+
+    /** @return array<string, string[]> */
+    public function changedAddresses(): array
+    {
+        $link = '<a href="%s/vallum/#top">V</a>';
+        $filed = '<a href="%s/setting/worlds/vallum/#top">V</a>';
+
+        return [
+            'linked page was filed' => [$link, $filed, 'kept'],
+            'text changed too' => [$link, "$filed new", 'conflict'],
+            'link goes to another page' => [$link, '<a href="%s/worlds/agrial/#top">V</a>', 'conflict'],
+            'image was replaced' => ['<img src="%s/wp-content/uploads/2026/12/x.png">', '<img src="%s/wp-content/uploads/2027/12/x.png">', 'conflict'],
+        ];
+    }
 }
