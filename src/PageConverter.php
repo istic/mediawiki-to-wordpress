@@ -41,6 +41,9 @@ class PageConverter
 
     private int $customHtmlBlocks = 0;
 
+    /** @var DOMElement[] Image links that already have their new address, which may be on the wiki's own domain. */
+    private array $finishedLinks = [];
+
     /**
      * @param  callable(string, string): ?string  $pageUrl  Page title and section to new address.
      * @param  callable(string): ?array{id: int, url: string}  $media  File name to attachment.
@@ -56,6 +59,7 @@ class PageConverter
         $this->deadLinks = [];
         $this->missingFiles = [];
         $this->customHtmlBlocks = 0;
+        $this->finishedLinks = [];
 
         $this->document = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
@@ -157,6 +161,7 @@ class PageConverter
             $image->parentNode->replaceChild($replacement, $image);
             if ($linksToItsFile) {
                 $this->setOnlyHref($link, $media['url']);
+                $this->finishedLinks[] = $link;
             }
         }
 
@@ -168,6 +173,9 @@ class PageConverter
     private function rewriteLinks(): void
     {
         foreach ($this->find('//a') as $link) {
+            if (in_array($link, $this->finishedLinks, true)) {
+                continue;
+            }
             $href = $link->getAttribute('href');
             $target = $this->wikiTarget($href);
 

@@ -295,4 +295,16 @@ class PageConverterTest extends WP_UnitTestCase
 
         $this->assertStringContainsString('<p>a <span style="color:red">b</span></p>', $page->content);
     }
+
+    public function test_image_links_survive_when_the_site_uses_the_wikis_own_domain(): void
+    {
+        $page = (new PageConverter(
+            static fn (string $title, string $fragment): ?string => null,
+            static fn (string $name): array => ['id' => 7, 'url' => 'https://wiki.test/wp-content/uploads/map.png'],
+            'wiki.test'
+        ))->convert('<p><span typeof="mw:File"><a href="/File:Map.png"><img src="x"/></a></span></p>');
+
+        $this->assertSame([], $page->deadLinks);
+        $this->assertStringContainsString('<a href="https://wiki.test/wp-content/uploads/map.png"><img', $page->content);
+    }
 }
