@@ -79,6 +79,8 @@ class PageImporter
     /** @return string One of created, updated, unchanged, kept (edited in WordPress), conflict (edited in both). */
     public function save(int $postId, string $title, string $content, bool $overwrite = false): string
     {
+        // The wiki may allow markup that WordPress doesn't trust subsite editors with.
+        $content = wp_kses($content, 'post');
         $post = get_post($postId);
         $saved = get_post_meta($postId, self::SAVED, true) ?: [];
         $pending = get_post_meta($postId, self::PENDING, true) ?: [];
@@ -102,6 +104,7 @@ class PageImporter
             $update['post_status'] = 'publish';
         }
 
+        // Content is already filtered above; a second pass would only re-encode the title.
         $filtered = has_filter('content_save_pre', 'wp_filter_post_kses') !== false;
         kses_remove_filters();
         try {

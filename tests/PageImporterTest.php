@@ -111,7 +111,7 @@ class PageImporterTest extends WP_UnitTestCase
 
     public function test_awkward_content_survives_saving(): void
     {
-        $content = '<!-- wp:html --><div style="border: 2px solid black; background: #EEE">C:\new “it’s” é &amp; \\\\</div><!-- /wp:html -->';
+        $content = '<!-- wp:html --><div style="border: 2px solid black;background: #EEE">C:\new “it’s” é &amp; \\\\</div><!-- /wp:html -->';
         wp_set_current_user(0);
         kses_init();
 
@@ -200,5 +200,27 @@ class PageImporterTest extends WP_UnitTestCase
 
         $this->assertSame('sample-page-2', $before);
         $this->assertSame($before, get_post($id)->post_name);
+    }
+
+    /** @dataProvider unsafeMarkup */
+    public function test_markup_wordpress_does_not_allow_is_never_saved(string $html, string $danger): void
+    {
+        $id = $this->import("<!-- wp:html -->\n<div>Kept $html</div>\n<!-- /wp:html -->");
+
+        $this->assertStringNotContainsString($danger, get_post($id)->post_content);
+        $this->assertStringContainsString('<div>Kept ', get_post($id)->post_content);
+        $this->assertSame('unchanged', $this->importer->save($id, 'A Page', "<!-- wp:html -->\n<div>Kept $html</div>\n<!-- /wp:html -->"));
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function unsafeMarkup(): array
+    {
+        return [
+            'framed script' => ['<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>', 'srcdoc'],
+            'object' => ['<object data="https://evil.test/x.html"></object>', 'evil.test'],
+            'vector link' => ['<svg><a xlink:href="javascript:alert(1)">x</a></svg>', 'javascript'],
+            'refresh' => ['<meta http-equiv="refresh" content="0;url=https://evil.test"/>', '<meta'],
+            'base' => ['<base href="https://evil.test/"/>', '<base'],
+        ];
     }
 }

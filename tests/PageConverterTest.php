@@ -307,4 +307,12 @@ class PageConverterTest extends WP_UnitTestCase
         $this->assertSame([], $page->deadLinks);
         $this->assertStringContainsString('<a href="https://wiki.test/wp-content/uploads/map.png"><img', $page->content);
     }
+
+    public function test_elements_wordpress_will_remove_are_reported(): void
+    {
+        $page = $this->convert('<p>a</p><div><iframe src="https://video.test/"></iframe><iframe src="x"></iframe></div>');
+
+        $this->assertSame(['iframe'], $page->removedElements);
+        $this->assertSame([], $this->convert('<p>a</p>')->removedElements);
+    }
 }

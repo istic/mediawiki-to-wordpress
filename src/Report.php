@@ -54,6 +54,6 @@ class Report
     /** Stops spreadsheets treating wiki text as a formula. */
     private function asText(string $value): string
     {
-        return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value;
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
     }
 }

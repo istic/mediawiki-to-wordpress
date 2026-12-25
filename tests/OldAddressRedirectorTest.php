@@ -140,4 +140,24 @@ class OldAddressRedirectorTest extends WP_UnitTestCase
         $this->assertSame("Player's_Guide_–_1", rawurldecode(wp_parse_url($target, PHP_URL_FRAGMENT)));
         $this->assertSame($target, wp_sanitize_redirect($target));
     }
+
+    public function test_ordinary_page_views_do_not_search_every_old_address(): void
+    {
+        $map = new class extends AddressMap
+        {
+            public int $lookups = 0;
+
+            public function lookup(string $key): ?array
+            {
+                $this->lookups++;
+
+                return parent::lookup($key);
+            }
+        };
+        self::factory()->post->create(['post_type' => 'page', 'post_title' => 'Rules', 'post_name' => 'rules']);
+        $this->go_to(home_url('/rules/'));
+
+        $this->assertNull((new OldAddressRedirector($map))->target('/rules/'));
+        $this->assertSame(0, $map->lookups);
+    }
 }

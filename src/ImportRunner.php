@@ -208,6 +208,9 @@ class ImportRunner
         if ($page->missingFiles !== []) {
             $this->report->add('missing file', $title, implode('; ', $page->missingFiles));
         }
+        if ($page->removedElements !== []) {
+            $this->report->add('removed element', $title, implode('; ', $page->removedElements));
+        }
         if ($page->customHtmlBlocks > 0) {
             $this->report->add('custom HTML', $title, (string) $page->customHtmlBlocks);
         }
@@ -268,7 +271,12 @@ class ImportRunner
     private function finish(array $pages, ?string $sidebar, RedirectResolver $resolver): void
     {
         if (! $this->dryRun && $sidebar !== null) {
-            $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$resolver->resolve($title)['title'] ?? ''] ?? null);
+            $skipped = [];
+            try {
+                $skipped = (new MenuImporter)->import($sidebar, fn (string $title): ?int => $this->pageIds[$resolver->resolve($title)['title'] ?? ''] ?? null);
+            } catch (WikiException $exception) {
+                $this->report->add('failed menu', MenuImporter::NAME, $exception->getMessage());
+            }
             foreach ($skipped as $entry) {
                 $this->report->add('menu entry skipped', $entry);
             }

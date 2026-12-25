@@ -286,4 +286,26 @@ class ImportRunnerTest extends WP_UnitTestCase
         $link = '<a href="'.home_url('/').'">home</a>';
         $this->assertStringContainsString("$link $link", get_page_by_path('vallum')->post_content);
     }
+
+    public function test_removed_elements_are_reported(): void
+    {
+        $this->wiki->html['Vallum'] = '<div><iframe src="https://video.test/"></iframe></div>';
+
+        $this->assertSame(['Vallum'], $this->subjects($this->import(), 'removed element'));
+    }
+
+    public function test_menu_failure_does_not_lose_the_report(): void
+    {
+        $refuse = static fn ($term, string $taxonomy) => $taxonomy === 'nav_menu' ? new \WP_Error('no', 'Refused') : $term;
+        add_filter('pre_insert_term', $refuse, 10, 2);
+        $report = $this->import();
+        remove_filter('pre_insert_term', $refuse, 10);
+
+        $this->assertTrue($report->hasFailures());
+        $this->assertSame(['Wiki menu'], $this->subjects($report, 'failed menu'));
+        $this->assertSame(['Spare.png'], $this->subjects($report, 'unused file'));
+
+        $this->assertFalse($this->import()->hasFailures());
+        $this->assertNotFalse(wp_get_nav_menu_object('Wiki menu'));
+    }
 }

@@ -79,6 +79,9 @@ class PageConverter
             $this->unwrap($headline);
         }
 
+        $names = array_map(static fn (DOMNode $node): string => $node->nodeName, $this->find('//body//*'));
+        $removed = array_values(array_unique(array_diff($names, array_keys(wp_kses_allowed_html('post')))));
+
         $this->removeScripts();
         $this->rewriteImages();
         $this->rewriteLinks();
@@ -90,6 +93,7 @@ class PageConverter
             array_map('strval', array_keys($this->deadLinks)),
             array_map('strval', array_keys($this->missingFiles)),
             $this->customHtmlBlocks,
+            $removed,
         );
     }
 
@@ -112,7 +116,7 @@ class PageConverter
         $node->parentNode->removeChild($node);
     }
 
-    /** The wiki should already have done this, but saving skips WordPress's own filter. */
+    /** Tidies away what would otherwise leave dead links behind. PageImporter does the real filtering. */
     private function removeScripts(): void
     {
         foreach ($this->find('//@*') as $attribute) {

@@ -22,13 +22,13 @@ class OldAddressRedirector
         [$path, $query] = explode('?', $requestUri, 2) + [1 => ''];
         $path = $this->normalise($path);
         $key = $this->key($path, $query);
-        $entry = $key === null ? null : $this->addressMap->lookup($key);
-        $post = $entry === null ? null : get_post($entry['id']);
-        if ($post === null || ! in_array($post->post_status, ['publish', 'inherit'], true)) {
+        if ($key === null || (! is_404() && ! $this->addressMap->hasExactly($key))) {
+            // WordPress has something at this address, and at most it resembles an old one.
             return null;
         }
-        if (! is_404() && ! $this->addressMap->hasExactly($key)) {
-            // WordPress has something at this address, and it only resembles an old one.
+        $entry = $this->addressMap->lookup($key);
+        $post = $entry === null ? null : get_post($entry['id']);
+        if ($post === null || ! in_array($post->post_status, ['publish', 'inherit'], true)) {
             return null;
         }
 

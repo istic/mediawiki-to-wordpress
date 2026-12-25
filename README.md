@@ -55,12 +55,13 @@ Each run writes `wiki-import-<date>.csv` to the current folder.
 | `created`, `updated`, `unchanged` | What happened to the page |
 | `kept` | Edited in WordPress, so left alone |
 | `conflict` | Edited in WordPress and on the wiki. Left alone; compare them yourself |
-| `failed page`, `failed file` | The detail column says why. Run the command again to retry, unless WordPress refused the file type |
+| `failed page`, `failed file`, `failed menu` | The detail column says why. Run the command again to retry, unless WordPress refused the file type |
 | `updated file` | The wiki's file had changed, so it was replaced |
 | `file conflict` | Replaced in WordPress and on the wiki. Left alone |
 | `dead link` | Links to pages that don't exist, now plain text |
 | `dead redirect` | Wiki redirects that lead nowhere, not carried over |
 | `missing file` | Files the page uses that the wiki doesn't have |
+| `removed element` | WordPress does not allow this kind of element, such as an embedded frame, so it was left out |
 | `custom HTML` | Has parts with no block equivalent, kept as Custom HTML |
 | `draft or WIP` | Looks unfinished. Published, as it was on the wiki |
 | `unused file` | Imported, but no page shows it |

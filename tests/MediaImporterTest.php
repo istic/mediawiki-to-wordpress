@@ -147,4 +147,15 @@ class MediaImporterTest extends WP_UnitTestCase
         $this->assertInstanceOf(WP_Error::class, $this->importer->refresh($new));
         $this->assertSame('The old notes, at some length.', file_get_contents(get_attached_file($id)));
     }
+
+    public function test_refresh_refuses_a_file_that_is_not_what_its_name_says(): void
+    {
+        $body = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $this->serve(200, $body);
+        $id = $this->importer->import(['sha1' => sha1($body)] + self::FILE);
+        $this->serve(200, '<!DOCTYPE html><html><body><script>alert(1)</script></body></html>');
+
+        $this->assertInstanceOf(WP_Error::class, $this->importer->refresh(['sha1' => 'new'] + self::FILE));
+        $this->assertSame($body, file_get_contents(get_attached_file($id)));
+    }
 }

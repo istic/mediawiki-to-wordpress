@@ -75,6 +75,13 @@ class MediaImporter
         if (is_wp_error($download)) {
             return $download;
         }
+        $name = basename($path);
+        $type = wp_check_filetype_and_ext($download, $name);
+        if (! $type['ext'] || ! $type['type'] || $type['proper_filename']) {
+            unlink($download);
+
+            return new WP_Error('wiki_file_wrong_type', "The new version of $name isn't the type of file its name says, or that type isn't allowed");
+        }
         $copied = copy($download, $path);
         unlink($download);
         if (! $copied) {
