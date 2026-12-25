@@ -1,0 +1,6 @@
+/vendor/
+/wordpress/
+/.superpowers/
+/.phpunit.result.cache
+/.phpunit.cache/
+wiki-import-*.csv
