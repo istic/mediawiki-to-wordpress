@@ -27,7 +27,8 @@ class OldAddressRedirector
         if ($post === null || ! in_array($post->post_status, ['publish', 'inherit'], true)) {
             return null;
         }
-        if (is_singular() && $path === $this->pathOf((string) get_permalink())) {
+        if (! is_404() && ! $this->addressMap->hasExactly($key)) {
+            // WordPress has something at this address, and it only resembles an old one.
             return null;
         }
 
@@ -36,7 +37,7 @@ class OldAddressRedirector
             return null;
         }
 
-        return $url.($entry['fragment'] === '' ? '' : '#'.$entry['fragment']);
+        return $url.($entry['fragment'] === '' ? '' : '#'.rawurlencode($entry['fragment']));
     }
 
     /** The address map key a request refers to. */

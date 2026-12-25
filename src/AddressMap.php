@@ -23,6 +23,11 @@ class AddressMap
         update_option(self::OPTION, $entries, false);
     }
 
+    public function hasExactly(string $key): bool
+    {
+        return isset($this->all()[$key]);
+    }
+
     /** @return array{id: int, fragment: string}|null */
     public function lookup(string $key): ?array
     {

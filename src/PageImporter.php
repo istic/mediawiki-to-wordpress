@@ -2,8 +2,6 @@
 
 namespace Ludoistic\WikiImport;
 
-use WP_Post;
-
 /**
  * Saves wiki pages as WordPress pages, without overwriting edits made in WordPress.
  */
@@ -11,11 +9,15 @@ class PageImporter
 {
     public const WIKI_ID = '_wiki_page_id';
 
-    /** Fingerprint of what the importer last produced. */
-    private const SOURCE_HASH = '_wiki_source_hash';
+    /**
+     * The page as last imported, and the site's address at the time. Kept in
+     * full because a site can move to a domain its pages already mention, and
+     * a hash can't tell a rewritten link from text that was always there.
+     */
+    private const SAVED = '_wiki_saved';
 
-    /** Fingerprint of what WordPress stored for it. */
-    private const SAVED_HASH = '_wiki_saved_hash';
+    /** What is about to be saved, so that an interrupted save isn't taken for an edit. */
+    private const PENDING = '_wiki_pending';
 
     public function __construct(private int $authorId) {}
 
@@ -63,9 +65,9 @@ class PageImporter
             'post_type' => 'page',
             'post_status' => 'draft',
             'post_title' => $title,
-            'post_name' => sanitize_title($title),
+            'post_name' => wp_unique_post_slug(sanitize_title($title), 0, 'publish', 'page', 0),
             'post_author' => $this->authorId,
-            'meta_input' => [self::WIKI_ID => $wikiId],
+            'meta_input' => [self::WIKI_ID => $wikiId, self::SAVED => $this->snapshot($title, '')],
         ]), true);
         if (is_wp_error($id)) {
             throw new WikiException("Could not create \"$title\": ".$id->get_error_message());
@@ -78,11 +80,12 @@ class PageImporter
     public function save(int $postId, string $title, string $content, bool $overwrite = false): string
     {
         $post = get_post($postId);
-        $savedHash = get_post_meta($postId, self::SAVED_HASH, true);
-        $sourceHash = $this->hash($title, $content);
-        $sourceChanged = $sourceHash !== get_post_meta($postId, self::SOURCE_HASH, true);
-        $isNew = $savedHash === '';
-        $edited = $post->post_status === 'trash' || (! $isNew && $savedHash !== $this->hashOf($post));
+        $saved = get_post_meta($postId, self::SAVED, true) ?: [];
+        $pending = get_post_meta($postId, self::PENDING, true) ?: [];
+        $isNew = empty($saved['imported']);
+        $sourceChanged = $isNew || ! $this->matches($saved, $title, $content, 'source_');
+        $edited = $post->post_status === 'trash'
+            || (! $this->matches($saved, $post->post_title, $post->post_content) && ! $this->matches($pending, $post->post_title, $post->post_content));
 
         if (! $overwrite) {
             if ($edited) {
@@ -93,6 +96,7 @@ class PageImporter
             }
         }
 
+        update_post_meta($postId, self::PENDING, wp_slash($this->snapshot($title, $content)));
         $update = ['ID' => $postId, 'post_title' => $title, 'post_content' => $content];
         if ($isNew || $post->post_status === 'trash') {
             $update['post_status'] = 'publish';
@@ -111,20 +115,37 @@ class PageImporter
             throw new WikiException("Could not save \"$title\": ".$result->get_error_message());
         }
 
-        update_post_meta($postId, self::SOURCE_HASH, $sourceHash);
-        update_post_meta($postId, self::SAVED_HASH, $this->hashOf(get_post($postId)));
+        $post = get_post($postId);
+        $snapshot = ['imported' => '1'] + $this->snapshot($post->post_title, $post->post_content);
+        if ($post->post_title !== $title || $post->post_content !== $content) {
+            $snapshot += ['source_title' => $title, 'source_content' => $content];
+        }
+        update_post_meta($postId, self::SAVED, wp_slash($snapshot));
+        delete_post_meta($postId, self::PENDING);
 
         return $isNew ? 'created' : 'updated';
     }
 
-    private function hashOf(WP_Post $post): string
+    /** @return array<string, string> */
+    private function snapshot(string $title, string $content): array
     {
-        return $this->hash($post->post_title, $post->post_content);
+        return ['home' => home_url(), 'title' => $title, 'content' => $content];
     }
 
-    /** Ignores the site's own address, so that moving to a new domain doesn't look like an edit. */
-    private function hash(string $title, string $content): string
+    /**
+     * Whether a page is the same as a snapshot, allowing for the site having moved since.
+     *
+     * @param  array<string, string>  $snapshot
+     * @param  string  $prefix  "source_" to compare with what the importer produced, where WordPress stored something else.
+     */
+    private function matches(array $snapshot, string $title, string $content, string $prefix = ''): bool
     {
-        return md5($title."\n".str_replace(home_url(), '{home}', $content));
+        if ($snapshot === []) {
+            return false;
+        }
+        $moved = static fn (string $text): string => str_replace($snapshot['home'], home_url(), $text);
+
+        return $title === $moved($snapshot[$prefix.'title'] ?? $snapshot['title'])
+            && $content === $moved($snapshot[$prefix.'content'] ?? $snapshot['content']);
     }
 }

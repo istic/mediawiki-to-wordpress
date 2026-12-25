@@ -131,4 +131,74 @@ class PageImporterTest extends WP_UnitTestCase
 
         $this->assertSame('unchanged', $this->importer->save($id, 'A Page', 'See https://game.test/other/'));
     }
+
+    /** @dataProvider metaRewritten */
+    public function test_page_naming_the_new_domain_survives_the_move(bool $metaRewritten): void
+    {
+        $old = home_url();
+        $id = $this->import("See $old/other/ or https://game.test today");
+        wp_update_post(['ID' => $id, 'post_content' => 'See https://game.test/other/ or https://game.test today']);
+        if ($metaRewritten) {
+            $saved = get_post_meta($id, '_wiki_saved', true);
+            update_post_meta($id, '_wiki_saved', str_replace($old, 'https://game.test', $saved));
+        }
+        update_option('home', 'https://game.test');
+
+        $this->assertSame('unchanged', $this->importer->save($id, 'A Page', 'See https://game.test/other/ or https://game.test today'));
+        $this->assertSame('updated', $this->importer->save($id, 'A Page', 'Newer'));
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public function metaRewritten(): array
+    {
+        return ['search-replace covered post meta' => [true], 'search-replace skipped post meta' => [false]];
+    }
+
+    public function test_text_added_to_an_unfinished_page_is_kept(): void
+    {
+        $id = $this->importer->ensureShell(5, 'A Page');
+        wp_update_post(['ID' => $id, 'post_content' => 'Written by hand', 'post_status' => 'publish']);
+
+        $this->assertSame('conflict', $this->importer->save($id, 'A Page', self::CONTENT));
+        $this->assertSame('Written by hand', get_post($id)->post_content);
+    }
+
+    /** @dataProvider earlierImports */
+    public function test_save_killed_before_it_was_recorded_is_picked_up(bool $importedBefore): void
+    {
+        $id = $this->importer->ensureShell(5, 'A Page');
+        if ($importedBefore) {
+            $this->importer->save($id, 'A Page', 'First version');
+        }
+        $kill = static function (): void {
+            throw new \RuntimeException('killed');
+        };
+        add_action('save_post_page', $kill);
+        try {
+            $this->importer->save($id, 'A Page', self::CONTENT);
+            $this->fail('Expected to be killed');
+        } catch (\RuntimeException) {
+            remove_action('save_post_page', $kill);
+        }
+
+        $this->assertSame($importedBefore ? 'updated' : 'created', $this->importer->save($id, 'A Page', 'Newer still'));
+        $this->assertSame('Newer still', get_post($id)->post_content);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public function earlierImports(): array
+    {
+        return ['first import' => [false], 'later import' => [true]];
+    }
+
+    public function test_shell_avoids_an_address_already_taken(): void
+    {
+        self::factory()->post->create(['post_type' => 'page', 'post_title' => 'Sample Page', 'post_name' => 'sample-page']);
+        $id = $this->importer->ensureShell(6, 'Sample Page');
+        $before = get_post($id)->post_name;
+        $this->importer->save($id, 'Sample Page', self::CONTENT);
+
+        $this->assertSame('sample-page-2', $before);
+        $this->assertSame($before, get_post($id)->post_name);
+    }
 }

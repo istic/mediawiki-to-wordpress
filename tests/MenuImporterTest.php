@@ -80,4 +80,24 @@ class MenuImporterTest extends WP_UnitTestCase
 
         $this->assertSame([], wp_get_nav_menu_items($id));
     }
+
+    public function test_half_built_menu_is_rebuilt(): void
+    {
+        $added = 0;
+        $kill = static function () use (&$added): void {
+            if (++$added === 2) {
+                throw new \RuntimeException('killed');
+            }
+        };
+        add_action('wp_update_nav_menu_item', $kill);
+        try {
+            $this->import();
+            $this->fail('Expected to be killed');
+        } catch (\RuntimeException) {
+            remove_action('wp_update_nav_menu_item', $kill);
+        }
+        $this->import();
+
+        $this->assertCount(4, wp_get_nav_menu_items('Wiki menu'));
+    }
 }

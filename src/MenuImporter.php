@@ -9,17 +9,28 @@ class MenuImporter
 {
     public const NAME = 'Wiki menu';
 
+    /** Marks a menu that is still being built, so that an interrupted one is rebuilt. */
+    private const UNFINISHED = '_wiki_menu_unfinished';
+
     /**
      * @param  callable(string): ?int  $pageId
      * @return string[] Entries with no page to link to.
      */
     public function import(string $wikitext, callable $pageId): array
     {
-        if (wp_get_nav_menu_object(self::NAME)) {
+        $existing = wp_get_nav_menu_object(self::NAME);
+        if ($existing && ! get_term_meta($existing->term_id, self::UNFINISHED, true)) {
             return [];
+        }
+        if ($existing) {
+            wp_delete_nav_menu($existing->term_id);
         }
 
         $menuId = wp_create_nav_menu(self::NAME);
+        if (is_wp_error($menuId)) {
+            throw new WikiException('Could not create the menu: '.$menuId->get_error_message());
+        }
+        add_term_meta($menuId, self::UNFINISHED, '1');
         $unresolved = [];
 
         foreach ($this->parse($wikitext) as $group) {
@@ -51,6 +62,8 @@ class MenuImporter
         if (isset(get_registered_nav_menus()['primary'])) {
             set_theme_mod('nav_menu_locations', ['primary' => $menuId] + get_nav_menu_locations());
         }
+
+        delete_term_meta($menuId, self::UNFINISHED);
 
         return $unresolved;
     }

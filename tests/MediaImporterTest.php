@@ -8,7 +8,7 @@ use WP_UnitTestCase;
 
 class MediaImporterTest extends WP_UnitTestCase
 {
-    private const FILE = ['name' => 'Map_One.png', 'url' => 'https://files.test/a/ab/Map_One.png', 'mime' => 'image/png'];
+    private const FILE = ['name' => 'Map_One.png', 'url' => 'https://files.test/a/ab/Map_One.png', 'mime' => 'image/png', 'sha1' => 'abc'];
 
     private int $downloads = 0;
 
@@ -28,6 +28,7 @@ class MediaImporterTest extends WP_UnitTestCase
 
     private function serve(int $status = 200, ?string $body = null): void
     {
+        remove_all_filters('pre_http_request');
         $body ??= base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
         add_filter('pre_http_request', function ($pre, $args) use ($status, $body) {
             $this->downloads++;
@@ -91,10 +92,59 @@ class MediaImporterTest extends WP_UnitTestCase
     public function test_refused_type_gives_wordpress_message(): void
     {
         $this->serve(200, 'MZ');
-        $result = $this->importer->import(['name' => 'Bad.exe', 'url' => 'https://files.test/Bad.exe', 'mime' => 'application/x-msdownload']);
+        $result = $this->importer->import(['name' => 'Bad.exe', 'url' => 'https://files.test/Bad.exe', 'mime' => 'application/x-msdownload', 'sha1' => 'x']);
 
         $this->assertInstanceOf(WP_Error::class, $result);
         $this->assertStringContainsString('not allowed to upload', $result->get_error_message());
         $this->assertSame(0, $this->attachments());
+    }
+
+    /** @return array{name: string, url: string, mime: string, sha1: string} */
+    private function textFile(string $body): array
+    {
+        $this->serve(200, $body);
+
+        return ['name' => 'Notes.txt', 'url' => 'https://files.test/Notes.txt', 'mime' => 'text/plain', 'sha1' => sha1($body)];
+    }
+
+    public function test_never_takes_a_page_address(): void
+    {
+        $this->serve();
+        $this->importer->import(self::FILE);
+
+        $this->assertSame('map-one', wp_unique_post_slug('map-one', 0, 'publish', 'page', 0));
+        $this->assertSame('map_one', wp_unique_post_slug('map_one', 0, 'publish', 'page', 0));
+    }
+
+    public function test_file_replaced_on_the_wiki_is_refreshed_in_place(): void
+    {
+        $id = $this->importer->import($this->textFile('The old notes, at some length.'));
+        $url = wp_get_attachment_url($id);
+        $this->assertSame('unchanged', $this->importer->refresh($this->textFile('The old notes, at some length.')));
+
+        $new = $this->textFile('The new notes, at some length.');
+        $this->assertSame('updated', $this->importer->refresh($new));
+        $this->assertSame('The new notes, at some length.', file_get_contents(get_attached_file($id)));
+        $this->assertSame($url, wp_get_attachment_url($id));
+        $this->assertSame('unchanged', $this->importer->refresh($new));
+    }
+
+    public function test_file_replaced_in_wordpress_is_kept(): void
+    {
+        $id = $this->importer->import($this->textFile('The old notes, at some length.'));
+        file_put_contents(get_attached_file($id), 'by hand');
+
+        $this->assertSame('conflict', $this->importer->refresh($this->textFile('The new notes, at some length.')));
+        $this->assertSame('by hand', file_get_contents(get_attached_file($id)));
+    }
+
+    public function test_failed_refresh_keeps_the_old_file(): void
+    {
+        $id = $this->importer->import($this->textFile('The old notes, at some length.'));
+        $new = $this->textFile('The new notes, at some length.');
+        $this->serve(500);
+
+        $this->assertInstanceOf(WP_Error::class, $this->importer->refresh($new));
+        $this->assertSame('The old notes, at some length.', file_get_contents(get_attached_file($id)));
     }
 }

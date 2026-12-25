@@ -31,6 +31,8 @@ class OldAddressRedirectorTest extends WP_UnitTestCase
 
     private function target(string $uri): ?string
     {
+        $this->go_to(home_url($uri));
+
         return (new OldAddressRedirector(new AddressMap))->target($uri);
     }
 
@@ -97,8 +99,6 @@ class OldAddressRedirectorTest extends WP_UnitTestCase
     public function test_new_page_at_an_old_address_wins(): void
     {
         self::factory()->post->create(['post_type' => 'page', 'post_title' => 'Old rules', 'post_name' => 'old_rules']);
-        $this->go_to('/old_rules/');
-
         $this->assertNull($this->target('/old_rules/'));
     }
 
@@ -121,5 +121,23 @@ class OldAddressRedirectorTest extends WP_UnitTestCase
         $this->assertNotFalse(has_action('template_redirect'));
         $hooked = array_filter($GLOBALS['wp_filter']['template_redirect']->callbacks[0] ?? [], static fn (array $callback): bool => is_array($callback['function']) && $callback['function'][0] instanceof OldAddressRedirector);
         $this->assertCount(1, $hooked);
+    }
+
+    public function test_posts_page_at_an_old_address_wins(): void
+    {
+        update_option('page_for_posts', self::factory()->post->create(['post_type' => 'page', 'post_title' => 'News']));
+        (new AddressMap)->save(['News' => ['id' => $this->ids['Calls'], 'fragment' => '']]);
+
+        $this->assertNull($this->target('/news/'));
+        $this->assertSame(get_permalink($this->ids['Calls']), $this->target('/News'));
+    }
+
+    public function test_section_names_survive_the_redirect(): void
+    {
+        (new AddressMap)->save(['Guide' => ['id' => $this->ids['Calls'], 'fragment' => "Player's_Guide_–_1"]]);
+        $target = $this->target('/Guide');
+
+        $this->assertSame("Player's_Guide_–_1", rawurldecode(wp_parse_url($target, PHP_URL_FRAGMENT)));
+        $this->assertSame($target, wp_sanitize_redirect($target));
     }
 }

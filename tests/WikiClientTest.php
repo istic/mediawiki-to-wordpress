@@ -96,10 +96,10 @@ class WikiClientTest extends WP_UnitTestCase
     {
         $client = $this->client([
             [200, self::SITE],
-            [200, ['query' => ['allimages' => [['name' => 'A_b.png', 'url' => 'https://wiki.test/w/images/A_b.png', 'mime' => 'image/png', 'title' => 'x']]]]],
+            [200, ['query' => ['allimages' => [['name' => 'A_b.png', 'url' => 'https://wiki.test/w/images/A_b.png', 'mime' => 'image/png', 'sha1' => 'abc', 'title' => 'x'], ['name' => 'Hidden.png', 'filehidden' => true]]]]],
         ]);
 
-        $this->assertSame([['name' => 'A_b.png', 'url' => 'https://wiki.test/w/images/A_b.png', 'mime' => 'image/png']], $client->files());
+        $this->assertSame([['name' => 'A_b.png', 'url' => 'https://wiki.test/w/images/A_b.png', 'mime' => 'image/png', 'sha1' => 'abc']], $client->files());
     }
 
     public function test_render_and_source(): void
@@ -139,5 +139,11 @@ class WikiClientTest extends WP_UnitTestCase
 
         $this->expectException(WikiException::class);
         $client->render('X');
+    }
+
+    public function test_render_without_text_throws(): void
+    {
+        $this->expectException(WikiException::class);
+        $this->client([[200, self::SITE], [200, ['parse' => ['title' => 'X']]]])->render('X');
     }
 }

@@ -75,6 +75,7 @@ class PageConverter
             $this->unwrap($headline);
         }
 
+        $this->removeScripts();
         $this->rewriteImages();
         $this->rewriteLinks();
 
@@ -105,6 +106,20 @@ class PageConverter
             $node->parentNode->insertBefore($node->firstChild, $node);
         }
         $node->parentNode->removeChild($node);
+    }
+
+    /** The wiki should already have done this, but saving skips WordPress's own filter. */
+    private function removeScripts(): void
+    {
+        foreach ($this->find('//@*') as $attribute) {
+            $isHandler = str_starts_with(strtolower($attribute->nodeName), 'on');
+            $isUnsafeAddress = in_array($attribute->nodeName, ['href', 'src', 'action', 'formaction'], true)
+                && preg_match('/^[\s\x00-\x20]*([a-z][a-z0-9+.\-]*):/i', $attribute->nodeValue, $match)
+                && ! in_array(strtolower($match[1]), wp_allowed_protocols(), true);
+            if ($isHandler || $isUnsafeAddress) {
+                $attribute->ownerElement->removeAttributeNode($attribute);
+            }
+        }
     }
 
     private function rewriteImages(): void
@@ -156,7 +171,9 @@ class PageConverter
             $href = $link->getAttribute('href');
             $target = $this->wikiTarget($href);
 
-            if ($target === null) {
+            if ($href === '') {
+                $this->unwrap($link);
+            } elseif ($target === null) {
                 $this->setOnlyHref($link, $href);
             } elseif (isset($target['file'])) {
                 $media = ($this->media)($target['file']);
@@ -189,7 +206,7 @@ class PageConverter
     }
 
     /**
-     * Works out what an address on the wiki refers to; null if it isn't on the wiki.
+     * Works out what an address on the wiki refers to; null if it isn't on the wiki. An empty title is the front page.
      *
      * @return array{file: string}|array{title: string, fragment: string}|null
      */
@@ -206,7 +223,7 @@ class PageConverter
             return null;
         }
         $path = rawurldecode($parts['path'] ?? '');
-        if ($path === '') {
+        if ($path === '' && ! isset($parts['host'])) {
             return null;
         }
         if (str_contains($path, '/images/')) {
@@ -219,9 +236,6 @@ class PageConverter
         }
         $title = is_string($query['title'] ?? null) ? $query['title'] : ltrim($path, '/');
         $title = str_replace('_', ' ', $title);
-        if ($title === '') {
-            $title = 'Main Page';
-        }
         if (preg_match('/^(?:File|Image|Media):(.+)$/i', $title, $match)) {
             return ['file' => str_replace(' ', '_', trim($match[1]))];
         }
@@ -375,11 +389,15 @@ class PageConverter
     /** Current (figure) and legacy (div.thumb) framed images. */
     private function figure(DOMElement $figure): ?string
     {
-        $image = $this->find('.//img', $figure)[0] ?? null;
-        if ($image === null || $this->loneImage($image) === null) {
+        $images = $this->find('.//img', $figure);
+        $image = $images[0] ?? null;
+        if (count($images) !== 1 || $this->loneImage($image) === null) {
             return null;
         }
         $caption = $this->find('.//figcaption | .//div[contains(@class, "thumbcaption")]', $figure)[0] ?? null;
+        if (trim($figure->textContent) !== trim($caption->textContent ?? '')) {
+            return null;
+        }
         $align = match (true) {
             $this->hasClass($figure, 'mw-halign-right'), $this->hasClass($figure, 'tright') => 'right',
             $this->hasClass($figure, 'mw-halign-left'), $this->hasClass($figure, 'tleft') => 'left',
@@ -411,6 +429,11 @@ class PageConverter
     /** Null if an item holds something a list block can't. */
     private function list(DOMElement $list): ?string
     {
+        $hasSpecialNumbering = $list->hasAttribute('type') || $list->hasAttribute('reversed') || $list->getAttribute('start') === '0';
+        if ($hasSpecialNumbering || $this->find('./li[@value]', $list) !== []) {
+            return null;
+        }
+
         $items = [];
         foreach ($list->childNodes as $item) {
             if ($this->isBlank($item)) {
@@ -513,13 +536,19 @@ class PageConverter
     {
         $this->customHtmlBlocks++;
 
-        return $this->comment('html', [], (string) $this->document->saveHTML($node));
+        return $this->comment('html', [], $this->markup($node));
+    }
+
+    /** Comments are already gone, so any left is attribute text that would be read as a block. */
+    private function markup(DOMNode $node): string
+    {
+        return str_replace('<!--', '&lt;!--', (string) $this->document->saveHTML($node));
     }
 
     /** @param  DOMNode[]  $nodes */
     private function inline(array $nodes): string
     {
-        $html = implode('', array_map(fn (DOMNode $node): string => (string) $this->document->saveHTML($node), $nodes));
+        $html = implode('', array_map(fn (DOMNode $node): string => $this->markup($node), $nodes));
         $html = preg_replace('/[ \t\r\n]+/', ' ', $html);
 
         return preg_replace('/^(?:\s|<br>)+|(?:\s|<br>)+$/', '', $html);

@@ -55,7 +55,9 @@ Each run writes `wiki-import-<date>.csv` to the current folder.
 | `created`, `updated`, `unchanged` | What happened to the page |
 | `kept` | Edited in WordPress, so left alone |
 | `conflict` | Edited in WordPress and on the wiki. Left alone; compare them yourself |
-| `failed page`, `failed file` | Run the command again to retry |
+| `failed page`, `failed file` | The detail column says why. Run the command again to retry, unless WordPress refused the file type |
+| `updated file` | The wiki's file had changed, so it was replaced |
+| `file conflict` | Replaced in WordPress and on the wiki. Left alone |
 | `dead link` | Links to pages that don't exist, now plain text |
 | `dead redirect` | Wiki redirects that lead nowhere, not carried over |
 | `missing file` | Files the page uses that the wiki doesn't have |

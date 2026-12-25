@@ -20,6 +20,7 @@ class ImportRunnerTest extends WP_UnitTestCase
         parent::set_up();
         $this->set_permalink_structure('/%postname%/');
         $this->wiki = new FakeWiki;
+        $this->wiki->sha1 = sha1(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
         add_filter('pre_http_request', function ($pre, $args, $url) {
             file_put_contents($args['filename'], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
             $status = in_array(basename($url), $this->lostFiles, true) ? 404 : 200;
@@ -214,5 +215,75 @@ class ImportRunnerTest extends WP_UnitTestCase
 
         $this->assertSame(['Combat and Injury'], $this->subjects($report, 'gone from wiki'));
         $this->assertSame('publish', $this->pages()['Combat and Injury']);
+    }
+
+    public function test_page_gone_from_the_wiki_keeps_its_old_addresses(): void
+    {
+        $this->import();
+        unset($this->wiki->html['Combat and Injury'], $this->wiki->redirects['Old Name']);
+        $this->import();
+
+        $map = new AddressMap;
+        $this->assertNotNull($map->lookup('Combat_and_Injury'));
+        $this->assertNotNull($map->lookup('Old_Name'));
+
+        wp_delete_post(get_page_by_path('combat-and-injury')->ID, true);
+        $this->import();
+        $this->assertNull($map->lookup('Combat_and_Injury'));
+    }
+
+    public function test_trying_one_page_first_does_not_cost_another_its_address(): void
+    {
+        $this->wiki->html['Main Page'] = '<p><span typeof="mw:File"><a href="/File:Vallum.png"><img src="x"/></a></span></p>';
+        $this->import(['page' => 'Main Page']);
+        $this->import();
+
+        $this->assertSame('Vallum', get_page_by_path('vallum')->post_title);
+        $this->assertSame('page', get_page_by_path('vallum')->post_type);
+    }
+
+    public function test_links_are_right_when_an_address_was_taken(): void
+    {
+        self::factory()->post->create(['post_type' => 'page', 'post_title' => 'Someone else', 'post_name' => 'vallum']);
+        $this->import();
+
+        $this->assertStringContainsString(home_url('/vallum-2/'), get_post((int) get_option('page_on_front'))->post_content);
+        $this->assertSame('Vallum', get_page_by_path('vallum-2')->post_title);
+    }
+
+    public function test_changed_file_is_reported(): void
+    {
+        $this->import();
+        $this->wiki->sha1 = 'something new';
+        $report = $this->import();
+
+        $this->assertSame(['Vallum.png', 'Spare.png'], $this->subjects($report, 'updated file'));
+    }
+
+    public function test_front_page_choice_is_respected(): void
+    {
+        $this->import();
+        update_option('show_on_front', 'posts');
+        $this->import();
+
+        $this->assertSame('posts', get_option('show_on_front'));
+    }
+
+    public function test_main_page_can_be_a_redirect(): void
+    {
+        unset($this->wiki->html['Main Page']);
+        $this->wiki->redirects['Main Page'] = ['to' => 'Vallum', 'fragment' => ''];
+        $this->import();
+
+        $this->assertSame('Vallum', get_post((int) get_option('page_on_front'))->post_title);
+    }
+
+    public function test_link_to_the_wiki_itself_goes_to_the_front_page(): void
+    {
+        $this->wiki->html['Vallum'] = '<p><a href="https://wiki.test">home</a> <a href="https://wiki.test/">home</a></p>';
+        $this->import();
+
+        $link = '<a href="'.home_url('/').'">home</a>';
+        $this->assertStringContainsString("$link $link", get_page_by_path('vallum')->post_content);
     }
 }

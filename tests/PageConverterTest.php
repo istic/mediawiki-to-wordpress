@@ -245,4 +245,54 @@ class PageConverterTest extends WP_UnitTestCase
             'core/html', 'core/paragraph', 'core/heading', 'core/list', 'core/table', 'core/separator', 'core/html', 'core/paragraph',
         ], $this->names($this->convert($this->fixture('current'))));
     }
+
+    /** @dataProvider crowdedThumbnails */
+    public function test_thumbnails_with_more_than_one_image_are_kept_whole(string $html, string $kept): void
+    {
+        $page = $this->convert($html);
+
+        $this->assertSame(['core/html'], $this->names($page));
+        $this->assertStringContainsString($kept, $page->content);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function crowdedThumbnails(): array
+    {
+        $image = '<a href="/File:Map_One.png" class="image"><img alt="%s" src="x" width="10"/></a>';
+
+        return [
+            'two images' => ['<div class="thumb tmulti">'.sprintf($image, 'first').sprintf($image, 'second').'</div>', 'alt="second"'],
+            'other text' => ['<div class="thumb"><p>important</p>'.sprintf($image, 'first').'</div>', 'important'],
+        ];
+    }
+
+    /** @dataProvider numberedLists */
+    public function test_special_numbering_is_kept(string $html): void
+    {
+        $page = $this->convert($html);
+
+        $this->assertSame(['core/html'], $this->names($page));
+        $this->assertStringContainsString($html, $page->content);
+    }
+
+    /** @return array<int, string[]> */
+    public function numberedLists(): array
+    {
+        return [['<ol type="a"><li>x</li></ol>'], ['<ol reversed><li>x</li></ol>'], ['<ol start="0"><li>x</li></ol>'], ['<ol><li value="4">x</li></ol>']];
+    }
+
+    public function test_block_markup_hidden_in_an_attribute_stays_text(): void
+    {
+        $page = $this->convert('<p><span title="&lt;!-- wp:latest-posts /--&gt;">a</span></p><div class="odd" title="&lt;!-- wp:latest-posts /--&gt;">b</div>');
+
+        $this->assertSame(['core/paragraph', 'core/html'], $this->names($page));
+        $this->assertStringNotContainsString('<!-- wp:latest-posts', $page->content);
+    }
+
+    public function test_scripts_in_attributes_are_removed(): void
+    {
+        $page = $this->convert('<p><a href="javascript:alert(1)">a</a> <span onclick="x()" style="color:red">b</span></p>');
+
+        $this->assertStringContainsString('<p>a <span style="color:red">b</span></p>', $page->content);
+    }
 }

@@ -29,6 +29,8 @@ class FakeWiki extends WikiClient
 
     public string $sidebar = "Rules,\n* Combat and Injury\n* Gone";
 
+    public string $sha1 = '';
+
     public string $articlePath = '/$1';
 
     public function __construct()
@@ -58,7 +60,7 @@ class FakeWiki extends WikiClient
 
     public function files(): array
     {
-        return array_map(static fn (string $name): array => ['name' => $name, 'url' => "https://wiki.test/w/images/a/ab/$name", 'mime' => 'image/png'], $this->files);
+        return array_map(fn (string $name): array => ['name' => $name, 'url' => "https://wiki.test/w/images/a/ab/$name", 'mime' => 'image/png', 'sha1' => $this->sha1], $this->files);
     }
 
     public function render(string $title): string

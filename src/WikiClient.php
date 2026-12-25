@@ -77,19 +77,21 @@ class WikiClient
         return $redirects;
     }
 
-    /** @return list<array{name: string, url: string, mime: string}> */
+    /** @return list<array{name: string, url: string, mime: string, sha1: string}> */
     public function files(): array
     {
-        $files = $this->query('allimages', ['list' => 'allimages', 'aiprop' => 'url|mime', 'ailimit' => 'max']);
+        $files = $this->query('allimages', ['list' => 'allimages', 'aiprop' => 'url|mime|sha1', 'ailimit' => 'max']);
 
-        return array_map(static fn (array $file): array => ['name' => $file['name'], 'url' => $file['url'], 'mime' => $file['mime']], $files);
+        $files = array_values(array_filter($files, static fn (array $file): bool => isset($file['url'])));
+
+        return array_map(static fn (array $file): array => ['name' => $file['name'], 'url' => $file['url'], 'mime' => $file['mime'] ?? '', 'sha1' => $file['sha1'] ?? ''], $files);
     }
 
     public function render(string $title): string
     {
         $response = $this->api(['action' => 'parse', 'page' => $title, 'prop' => 'text', 'disableeditsection' => 1, 'disabletoc' => 1]);
 
-        return $response['parse']['text'];
+        return $response['parse']['text'] ?? throw new WikiException("The wiki returned no text for \"$title\".");
     }
 
     public function source(string $title): ?string

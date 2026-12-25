@@ -11,6 +11,9 @@ namespace Ludoistic\WikiImport;
  */
 class ImportRunner
 {
+    /** Set once the front page has been chosen, so that a later choice is respected. */
+    private const FRONT_PAGE_SET = 'wiki_front_page_set';
+
     private const SIDEBAR = 'MediaWiki:Tweeki-navbar-left';
 
     private PageImporter $pageImporter;
@@ -30,7 +33,7 @@ class ImportRunner
     /** @var array<string, int> Wiki title => page ID. */
     private array $pageIds = [];
 
-    /** @var array<string, array{name: string, url: string, mime: string}> */
+    /** @var array<string, array{name: string, url: string, mime: string, sha1: string}> */
     private array $files = [];
 
     /** @var array<string, true> */
@@ -59,12 +62,12 @@ class ImportRunner
         if ($site['articlepath'] !== '/$1') {
             throw new WikiException("This wiki's pages live at {$site['articlepath']}; only /\$1 is supported.");
         }
-        $this->mainPage = $site['mainpage'] ?? 'Main Page';
         $pages = array_column($this->wiki->pages(), 'title', 'id');
         $redirects = $this->wiki->redirects();
         $this->files = array_column($this->wiki->files(), null, 'name');
         $sidebar = $this->wiki->source(self::SIDEBAR);
         $resolver = new RedirectResolver($redirects, $pages);
+        $this->mainPage = $resolver->resolve($site['mainpage'] ?? 'Main Page')['title'] ?? '';
 
         $selected = $pages;
         $single = isset($options['page']);
@@ -86,7 +89,7 @@ class ImportRunner
         }
 
         $converter = new PageConverter(
-            fn (string $title, string $fragment): ?string => $this->pageUrl($resolver->resolve($title), $fragment),
+            fn (string $title, string $fragment): ?string => $this->pageUrl($resolver->resolve($title === '' ? $this->mainPage : $title), $fragment),
             fn (string $name): ?array => $this->media($name),
             (string) wp_parse_url($site['server'], PHP_URL_HOST)
         );
@@ -98,7 +101,8 @@ class ImportRunner
         $entries = $this->addresses($selected, $single ? [] : $redirects, $resolver);
         if (! $this->dryRun) {
             $this->setFrontPage();
-            $this->addressMap->save($single ? $entries + $this->addressMap->all() : $entries);
+            $known = array_filter($this->addressMap->all(), static fn (array $entry): bool => get_post($entry['id']) !== null);
+            $this->addressMap->save($entries + $known);
         }
         if (! $single) {
             $this->finish($pages, $sidebar, $resolver);
@@ -124,15 +128,20 @@ class ImportRunner
         }
 
         $chosen = get_option('show_on_front') === 'page' ? (int) get_option('page_on_front') : 0;
-        $this->frontPageId = $chosen ?: ($this->pageIds[$this->mainPage] ?? 0);
+        $this->frontPageId = $chosen || get_option(self::FRONT_PAGE_SET) ? $chosen : ($this->pageIds[$this->mainPage] ?? 0);
     }
 
-    /** @param  array{name: string, url: string, mime: string}  $file */
+    /** @param  array{name: string, url: string, mime: string, sha1: string}  $file */
     private function importFile(array $file): void
     {
-        $result = $this->mediaImporter->import($file);
+        $isNew = $this->mediaImporter->find($file['name']) === null;
+        $result = $isNew ? $this->mediaImporter->import($file) : $this->mediaImporter->refresh($file);
         if (is_wp_error($result)) {
             $this->report->add('failed file', $file['name'], $result->get_error_message());
+        } elseif ($result === 'updated') {
+            $this->report->add('updated file', $file['name']);
+        } elseif ($result === 'conflict') {
+            $this->report->add('file conflict', $file['name']);
         }
     }
 
@@ -251,6 +260,7 @@ class ImportRunner
         if ($id !== 0 && $id === $this->frontPageId && get_post_status($id) === 'publish') {
             update_option('show_on_front', 'page');
             update_option('page_on_front', $id);
+            update_option(self::FRONT_PAGE_SET, '1', false);
         }
     }
 
