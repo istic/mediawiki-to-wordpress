@@ -79,7 +79,7 @@ It refuses to run against the main Ludoistic site.
 
 An exact match wins over one that differs only by capitals. Redirects with no destination are reported. Direct image links work only if the web server passes missing files to WordPress; I'll test this and document it.
 
-**Re-runs.** Each page remembers its wiki page ID, a fingerprint of what the importer produced, and a fingerprint of what WordPress saved. Comparing output rather than wiki revision numbers means a fix to the importer also reaches pages that haven't changed on the wiki. Fingerprints ignore the subsite's own domain, so switching domains doesn't look like an edit.
+**Re-runs.** Each page remembers its wiki page ID and a copy of what was last imported, with the subsite's address at the time. Comparing output rather than wiki revision numbers means a fix to the importer also reaches pages that haven't changed on the wiki. Knowing the earlier address means switching domains doesn't look like an edit, even for pages that already mention the new domain.
 
 | Since last run | Result |
 |---|---|
